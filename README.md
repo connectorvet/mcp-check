@@ -1,6 +1,5 @@
 # connectorvet MCP check
 
-[![connectorvet](https://mcp.connectorvet.ai/badge.svg?url=https%3A%2F%2Fmcp.connectorvet.ai%2Fmcp)](https://mcp.connectorvet.ai/latest?url=https%3A%2F%2Fmcp.connectorvet.ai%2Fmcp)
 [![Self-test](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml/badge.svg)](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml)
 
 Fail the build when your remote MCP server would break in Claude, and get the report and a fix prompt right on the pull request.

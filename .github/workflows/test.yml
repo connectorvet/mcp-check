@@ -11,11 +11,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: ./
         id: mcp
         with:
-          url: https://mcp.connectorvet.ai/mcp
+          url: https://huggingface.co/mcp
           comment: always
       - name: Outputs are set
         env:
