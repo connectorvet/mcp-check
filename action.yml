@@ -9,11 +9,11 @@ inputs:
     description: "Full https URL of the MCP endpoint, for example https://your-app.com/mcp"
     required: true
   fail-on:
-    description: "fail: fail the job when a gated assistant can't connect (broken). warn: also when one needs attention. never: report only."
+    description: "fail: fail the job when a gated AI app can't connect (broken). warn: also when one needs attention. never: report only."
     required: false
     default: "fail"
   assistants:
-    description: "Assistants that gate the job: all (default: Claude, ChatGPT, GitHub Copilot and Gemini) or a comma-separated list of claude, chatgpt, copilot, gemini. Every assistant's verdict is in the comment, summary and outputs either way."
+    description: "AI apps that gate the job: all (default: Claude, ChatGPT, GitHub Copilot and Gemini) or a comma-separated list of claude, chatgpt, copilot, gemini. Every AI app's verdict is in the comment, summary and outputs either way."
     required: false
     default: "all"
   api:
@@ -38,9 +38,9 @@ inputs:
     default: ${{ github.token }}
 outputs:
   verdict:
-    description: "Worst verdict among the gated assistants: healthy, needs attention or broken"
+    description: "Worst verdict among the gated AI apps: healthy, needs attention or broken"
   assistants:
-    description: "Every assistant's verdict as JSON, for example {\"claude\":\"healthy\",\"chatgpt\":\"healthy\",\"copilot\":\"broken\",\"gemini\":\"broken\"}"
+    description: "Every AI app's verdict as JSON, for example {\"claude\":\"healthy\",\"chatgpt\":\"healthy\",\"copilot\":\"broken\",\"gemini\":\"broken\"}"
   claude-verdict:
     description: "Claude's verdict: healthy, needs attention or broken"
   chatgpt-verdict:
