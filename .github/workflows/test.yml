@@ -1,0 +1,26 @@
+name: Self-test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        id: mcp
+        with:
+          url: https://mcp.connectorvet.ai/mcp
+          comment: always
+      - name: Outputs are set
+        env:
+          VERDICT: ${{ steps.mcp.outputs.verdict }}
+          REPORT: ${{ steps.mcp.outputs.report-url }}
+        run: |
+          echo "verdict=$VERDICT report=$REPORT"
+          test -n "$VERDICT" && test -n "$REPORT"

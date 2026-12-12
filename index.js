@@ -1,0 +1,159 @@
+// connectorvet GitHub Action: no dependencies, Node 24's fetch. Calls the free check API and writes a job summary.
+const fs = require("node:fs");
+
+const input = (name, def = "") => (process.env[`INPUT_${name.replace(/ /g, "_").toUpperCase()}`] || def).trim();
+// Random heredoc delimiter, so text from the checked server can't end the value early and set other outputs.
+const out = (k, v) => { if (!process.env.GITHUB_OUTPUT) return; const d = "CV_" + require("node:crypto").randomBytes(16).toString("hex"); fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}<<${d}\n${v}\n${d}\n`); };
+// Server text printed to the log: one line, and never starting with "::" (a workflow command).
+const say = s => console.log(String(s ?? "").replace(/\r?\n/g, " ").replace(/^\s*::/, ": :"));
+const summary = md => { if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n"); };
+// Text from the checked server goes into the job summary, which renders Markdown and HTML: escape both, on one line.
+const esc = s => String(s ?? "").replace(/\r?\n/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`*_[\]|~#!]/g, "\\$&");
+// A fence longer than any backtick run inside, so a fix brief can't close its own code block.
+const fence = s => "`".repeat(Math.max(3, ...(String(s).match(/`+/g) || []).map(x => x.length + 1)));
+const VERDICT_TEXT = { healthy: "Claude can connect", "needs attention": "Claude can connect, with warnings", broken: "Claude can't connect" };
+const ann = s => String(s ?? "").replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+const ICON = { pass: "✅", warn: "⚠️", fail: "❌", skip: "⏭️" };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// The check API answers repeats of a URL within 60 seconds from cache, so retries wait past that.
+const RETRY_MS = 65000;
+
+async function check(api, url) {
+  const q = new URLSearchParams({ url, src: "github-action", ref: process.env.GITHUB_REPOSITORY || "" });
+  const res = await fetch(`${api.replace(/\/$/, "")}/api/check?${q}`, { headers: { accept: "application/json", "user-agent": "connectorvet-action/1" } });
+  const body = await res.json().catch(() => null);
+  if (!body) throw new Error(`The check API answered ${res.status} without JSON.`);
+  if (body.ok === false) {
+    const e = new Error(body.error || `The check API answered ${res.status}.`);
+    // busy and rate_limited (429) are worth waiting for; a refused URL or option is not.
+    e.fatal = res.status >= 400 && res.status < 500 && res.status !== 429;
+    e.wait = res.status === 429 ? (Number(res.headers.get("retry-after")) || body.retry_after || 60) * 1000 : 0;
+    throw e;
+  }
+  return body;
+}
+
+// ---- Pull request comment ----
+// One comment per checked URL, found again by a hidden marker and edited in place, so a PR never collects a pile of them.
+const gh = async (method, path, body) => {
+  const token = input("github-token");
+  const res = await fetch(`${(process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "")}${path}`, {
+    method, body: body ? JSON.stringify(body) : undefined,
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "connectorvet-action/1", ...(body ? { "content-type": "application/json" } : {}) },
+  });
+  if (!res.ok) {
+    const e = new Error(res.status === 403 || res.status === 404
+      ? `GitHub answered ${res.status}. Give the job "permissions: pull-requests: write" (pull requests from forks only get a read-only token).`
+      : `GitHub answered ${res.status}.`);
+    throw e;
+  }
+  return res.status === 204 ? null : res.json();
+};
+
+async function prNumbers() {
+  const n = Number(input("pr-number"));
+  if (n > 0) return [n];
+  let ev = {};
+  try { ev = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")); } catch {}
+  const pr = ev.pull_request || (ev.issue && ev.issue.pull_request ? ev.issue : null);
+  if (pr && pr.number) return [pr.number];
+  // A preview deploy (Vercel, Netlify, Cloudflare...) reports deployment_status: comment on the open PRs of that commit.
+  const sha = ev.deployment && ev.deployment.sha;
+  if (sha && process.env.GITHUB_REPOSITORY) {
+    const prs = await gh("GET", `/repos/${process.env.GITHUB_REPOSITORY}/commits/${sha}/pulls`);
+    return (prs || []).filter(p => p.state === "open").map(p => p.number).slice(0, 5);
+  }
+  return [];
+}
+
+function commentBody(r, report, verdictText, marker) {
+  const head = { healthy: "✅", "needs attention": "⚠️", broken: "❌" }[r.verdict] || "";
+  const bad = r.steps.filter(s => s.status === "fail" || s.status === "warn");
+  const lines = [marker,
+    `### ${head} ${esc(verdictText)}: \`${String(r.target).replace(/`/g, "")}\``, "",
+    bad.length ? `${bad.length} step${bad.length > 1 ? "s" : ""} need${bad.length > 1 ? "" : "s"} a fix before Claude users can rely on this server.` : "Every step of the Claude connection path passed.", "",
+    "| | Step | Result | Fix |", "|---|---|---|---|",
+    ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
+    "",
+  ];
+  if (r.fix_prompt) {
+    // GitHub caps a comment at 65,536 characters; the table rarely passes a few thousand.
+    const fp = r.fix_prompt.length > 50000 ? r.fix_prompt.slice(0, 50000) + "\n[cut: open the report for the rest]" : r.fix_prompt;
+    lines.push("<details><summary><b>Fix prompt</b>: paste it into your coding agent</summary>", "", fence(fp) + "text", fp, fence(fp), "</details>", "");
+  }
+  const sha = (process.env.GITHUB_SHA || "").slice(0, 7);
+  lines.push((report && /^https:\/\//.test(report) ? `[Full report](${encodeURI(report)}) · ` : "") +
+    `Checked${sha ? ` at ${sha}` : ""} the way Claude connects, by [connectorvet](https://connectorvet.ai). ` +
+    "Watch it between deploys with the [Builder pass](https://connectorvet.ai/#pricing).");
+  return lines.join("\n");
+}
+
+async function prComment(r, report, verdictText) {
+  const mode = input("comment", "changes").toLowerCase();
+  if (mode === "never" || !input("github-token")) return;
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!repo) return;
+  const nums = await prNumbers();
+  if (!nums.length) return;
+  const marker = `<!-- connectorvet-action ${require("node:crypto").createHash("sha256").update(String(r.target)).digest("hex").slice(0, 16)} -->`;
+  const body = commentBody(r, report, verdictText, marker);
+  for (const n of nums) {
+    let found = null;
+    for (let page = 1; page <= 10 && !found; page++) {
+      const list = await gh("GET", `/repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`);
+      found = (list || []).find(c => typeof c.body === "string" && c.body.startsWith(marker));
+      if (!list || list.length < 100) break;
+    }
+    // changes: a healthy check posts nothing new, but still turns an earlier warning comment green.
+    if (found) { await gh("PATCH", `/repos/${repo}/issues/comments/${found.id}`, { body }); say(`Updated the check comment on PR #${n}.`); }
+    else if (mode === "always" || r.verdict !== "healthy") { await gh("POST", `/repos/${repo}/issues/${n}/comments`, { body }); say(`Commented on PR #${n}.`); }
+  }
+}
+
+(async () => {
+  const url = input("url"), failOn = input("fail-on", "fail").toLowerCase(), api = input("api", "https://mcp.connectorvet.ai");
+  const retries = Math.max(0, Math.min(5, Number(input("retries", "1")) || 0));
+  if (!url) { console.log("::error::Set the url input to your MCP endpoint."); process.exit(1); }
+  if (!["fail", "warn", "never"].includes(failOn)) { console.log("::error::fail-on must be fail, warn or never."); process.exit(1); }
+  // r is the newest check result. A later attempt that the API refuses (rate limit) never throws it away.
+  let r = null, err = null, waits = 0;
+  for (let i = 0; ; i++) {
+    let wait = RETRY_MS;
+    try { r = await check(api, url); err = null; }
+    catch (e) {
+      err = e;
+      // A 429 gets up to two extra waits of its own, so a busy API doesn't use up the deploy retries.
+      if (e.wait && waits < 2) { waits++; i--; wait = e.wait + 1000; }
+      else if (r || i >= retries || e.fatal) break;
+    }
+    // Just-deployed servers can take a few seconds to answer: retry a failed reach before failing the build.
+    const reach = !err && r && r.steps && r.steps.find(s => s.id === "reach");
+    if (!err && !(reach && reach.status === "fail" && i < retries)) break;
+    say(err ? `${err.message} Retrying in ${Math.round(wait / 1000)} s.` : `Not answering yet, retrying in ${Math.round(wait / 1000)} s (${i + 1}/${retries}).`);
+    await sleep(wait);
+  }
+  if (!r) { console.log(`::error::${ann(err ? err.message : "The check did not run.")}`); process.exit(1); }
+  if (err) say(`The last retry did not run (${err.message}). Using the previous result.`);
+  const report = r.report_url || (r.report_id ? `https://connectorvet.ai/r/${r.report_id}` : "");
+  const verdictText = r.verdict_text || VERDICT_TEXT[r.verdict] || r.verdict;
+  say(r.summary);
+  if (r.cached) say(`Cached: ${r.note || "this URL was checked less than a minute ago, so this is that result."}`);
+  for (const s of r.steps) {
+    const line = `${s.status.toUpperCase().padEnd(4)} ${s.name}: ${s.detail}`;
+    if (s.status === "fail") console.log(`::error title=${ann(s.name)}::${ann(s.detail)}${s.fix ? " Fix: " + ann(s.fix) : ""}`);
+    else if (s.status === "warn") console.log(`::warning title=${ann(s.name)}::${ann(s.detail)}${s.fix ? " Fix: " + ann(s.fix) : ""}`);
+    else say(line);
+  }
+  if (report) say(`Report: ${report}`);
+  summary([
+    `### ${esc(verdictText)}: ${esc(r.target)}`, "",
+    "| | Step | Result | Fix |", "|---|---|---|---|",
+    ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
+    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way Claude connects, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
+    ...(r.fix_prompt ? ["", "<details><summary>Fix brief for a coding agent</summary>", "", fence(r.fix_prompt) + "text", r.fix_prompt, fence(r.fix_prompt), "</details>"] : []),
+  ].join("\n"));
+  out("verdict", r.verdict); out("report-url", report); out("fix-prompt", r.fix_prompt || "");
+  await prComment(r, report, verdictText).catch(e => say(`Pull request comment skipped: ${e.message}`));
+  const fail = (failOn === "fail" && r.verdict === "broken") || (failOn === "warn" && r.verdict !== "healthy");
+  if (fail) { console.log(`::error::${ann(verdictText)}: ${ann(r.target)} (fail-on: ${failOn}).${report ? " Report: " + ann(report) : ""}`); process.exit(1); }
+})().catch(e => { console.log(`::error::${ann(e.message || e)}`); process.exit(1); });

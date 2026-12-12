@@ -1,0 +1,44 @@
+name: "connectorvet MCP check"
+description: "Check a remote MCP server the way Claude connects to it, and fail the build when it would break in Claude."
+author: "connectorvet"
+branding:
+  icon: "check-circle"
+  color: "gray-dark"
+inputs:
+  url:
+    description: "Full https URL of the MCP endpoint, for example https://your-app.com/mcp"
+    required: true
+  fail-on:
+    description: "fail: fail the job when a step fails (broken). warn: also when anything needs attention. never: report only."
+    required: false
+    default: "fail"
+  api:
+    description: "Check API base URL"
+    required: false
+    default: "https://mcp.connectorvet.ai"
+  retries:
+    description: "Extra attempts when the server was just deployed and doesn't answer yet (65 s apart, past the API's 60-second cache)"
+    required: false
+    default: "1"
+  comment:
+    description: "Pull request comment. changes: comment when something needs fixing and keep that comment up to date. always: comment on every run. never: no comment."
+    required: false
+    default: "changes"
+  pr-number:
+    description: "Pull request to comment on, when the event doesn't name one (deployment_status events find the open PRs of the deployed commit by themselves)"
+    required: false
+    default: ""
+  github-token:
+    description: "Token for the comment. The job needs permissions: pull-requests: write"
+    required: false
+    default: ${{ github.token }}
+outputs:
+  verdict:
+    description: "healthy (Claude can connect), needs attention (Claude can connect, with warnings) or broken (Claude can't connect)"
+  report-url:
+    description: "Shareable report for this check"
+  fix-prompt:
+    description: "Ready-to-paste brief for a coding agent, when something needs fixing"
+runs:
+  using: "node24"
+  main: "index.js"
