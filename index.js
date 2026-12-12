@@ -66,12 +66,21 @@ async function prNumbers() {
   return [];
 }
 
+// One line with each assistant's verdict, from the check's clients list (absent on older API answers).
+function assistantsLine(r) {
+  const c = Array.isArray(r.clients) ? r.clients : [];
+  if (!c.length) return "";
+  const mark = v => v === "broken" ? "❌" : v === "healthy" ? "✅" : "⚠️";
+  return `**Assistants:** ${c.map(x => `${mark(x.verdict)} ${esc(x.name)}`).join(" · ")} (${c.filter(x => x.verdict !== "broken").length} of ${c.length} can connect)`;
+}
+
 function commentBody(r, report, verdictText, marker) {
-  const head = { healthy: "✅", "needs attention": "⚠️", broken: "❌" }[r.verdict] || "";
+  const head = { healthy: "✅", "needs attention": "⚠️", broken: "❌" }[r.head || r.verdict] || "";
   const bad = r.steps.filter(s => s.status === "fail" || s.status === "warn");
   const lines = [marker,
     `### ${head} ${esc(verdictText)}: \`${String(r.target).replace(/`/g, "")}\``, "",
-    bad.length ? `${bad.length} step${bad.length > 1 ? "s" : ""} need${bad.length > 1 ? "" : "s"} a fix before Claude users can rely on this server.` : "Every step of the Claude connection path passed.", "",
+    r.head && !bad.length ? "Claude's path passes, but another assistant can't rely on this server. See the assistants line and the report." : bad.length ? `${bad.length} step${bad.length > 1 ? "s" : ""} need${bad.length > 1 ? "" : "s"} a fix before users can rely on this server.` : "Every step of Claude's path passed.", "",
+    ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
     "",
@@ -83,7 +92,7 @@ function commentBody(r, report, verdictText, marker) {
   }
   const sha = (process.env.GITHUB_SHA || "").slice(0, 7);
   lines.push((report && /^https:\/\//.test(report) ? `[Full report](${encodeURI(report)}) · ` : "") +
-    `Checked${sha ? ` at ${sha}` : ""} the way Claude connects, by [connectorvet](https://connectorvet.ai). ` +
+    `Checked${sha ? ` at ${sha}` : ""} the way AI assistants connect, by [connectorvet](https://connectorvet.ai). ` +
     "Watch it between deploys with the [Builder pass](https://connectorvet.ai/#pricing).");
   return lines.join("\n");
 }
@@ -106,7 +115,7 @@ async function prComment(r, report, verdictText) {
     }
     // changes: a healthy check posts nothing new, but still turns an earlier warning comment green.
     if (found) { await gh("PATCH", `/repos/${repo}/issues/comments/${found.id}`, { body }); say(`Updated the check comment on PR #${n}.`); }
-    else if (mode === "always" || r.verdict !== "healthy") { await gh("POST", `/repos/${repo}/issues/${n}/comments`, { body }); say(`Commented on PR #${n}.`); }
+    else if (mode === "always" || r.verdict !== "healthy" || r.head || (r.clients || []).some(c => c.verdict === "broken")) { await gh("POST", `/repos/${repo}/issues/${n}/comments`, { body }); say(`Commented on PR #${n}.`); }
   }
 }
 
@@ -115,6 +124,11 @@ async function prComment(r, report, verdictText) {
   const retries = Math.max(0, Math.min(5, Number(input("retries", "1")) || 0));
   if (!url) { console.log("::error::Set the url input to your MCP endpoint."); process.exit(1); }
   if (!["fail", "warn", "never"].includes(failOn)) { console.log("::error::fail-on must be fail, warn or never."); process.exit(1); }
+  // Which assistants gate the job: claude (default), any of claude, chatgpt, copilot, gemini, or all.
+  const IDS = ["claude", "chatgpt", "copilot", "gemini"];
+  const raw = input("assistants", "claude").toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const gate = raw.includes("all") ? IDS : raw;
+  if (!gate.length || gate.some(x => !IDS.includes(x))) { console.log("::error::assistants must be all, or a list of claude, chatgpt, copilot, gemini."); process.exit(1); }
   // r is the newest check result. A later attempt that the API refuses (rate limit) never throws it away.
   let r = null, err = null, waits = 0;
   for (let i = 0; ; i++) {
@@ -134,8 +148,19 @@ async function prComment(r, report, verdictText) {
   }
   if (!r) { console.log(`::error::${ann(err ? err.message : "The check did not run.")}`); process.exit(1); }
   if (err) say(`The last retry did not run (${err.message}). Using the previous result.`);
+  let verdictText = r.verdict_text || VERDICT_TEXT[r.verdict] || r.verdict;
+  // Claude's verdict is the top-level one; the others come from clients[]. An older API answer without clients gates on Claude only.
+  const cl = Array.isArray(r.clients) ? r.clients : [];
+  if (!cl.length && gate.some(id => id !== "claude")) console.log("::warning::The check API returned no per-assistant verdicts, so Claude's verdict gated this run.");
+  const verdictOf = id => id === "claude" || !cl.length ? r.verdict : ((cl.find(c => c.id === id) || {}).verdict || null);
+  const nameOf = id => (cl.find(c => c.id === id) || {}).name || (id === "claude" ? "Claude" : id);
+  const bad = gate.map(id => [id, verdictOf(id)]).filter(([, v]) => v && ((failOn === "fail" && v === "broken") || (failOn === "warn" && v !== "healthy")));
+  // The headline follows the gate: a gated assistant that fails while Claude is fine leads with that assistant's own verdict.
+  const rank = v => ({ healthy: 0, "needs attention": 1, broken: 2 })[v] ?? 0;
+  const lead = cl.length ? bad.filter(([id]) => id !== "claude").sort((x, y) => rank(y[1]) - rank(x[1])).find(([, v]) => rank(v) > rank(r.verdict)) : null;
+  const leadClient = lead && cl.find(c => c.id === lead[0]);
+  if (leadClient) { verdictText = leadClient.text || `${leadClient.name} can't connect`; r.head = leadClient.verdict === "broken" ? "broken" : "needs attention"; }
   const report = r.report_url || (r.report_id ? `https://connectorvet.ai/r/${r.report_id}` : "");
-  const verdictText = r.verdict_text || VERDICT_TEXT[r.verdict] || r.verdict;
   say(r.summary);
   if (r.cached) say(`Cached: ${r.note || "this URL was checked less than a minute ago, so this is that result."}`);
   for (const s of r.steps) {
@@ -147,13 +172,17 @@ async function prComment(r, report, verdictText) {
   if (report) say(`Report: ${report}`);
   summary([
     `### ${esc(verdictText)}: ${esc(r.target)}`, "",
+    ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
-    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way Claude connects, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
+    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI assistants connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
     ...(r.fix_prompt ? ["", "<details><summary>Fix brief for a coding agent</summary>", "", fence(r.fix_prompt) + "text", r.fix_prompt, fence(r.fix_prompt), "</details>"] : []),
   ].join("\n"));
   out("verdict", r.verdict); out("report-url", report); out("fix-prompt", r.fix_prompt || "");
   await prComment(r, report, verdictText).catch(e => say(`Pull request comment skipped: ${e.message}`));
-  const fail = (failOn === "fail" && r.verdict === "broken") || (failOn === "warn" && r.verdict !== "healthy");
-  if (fail) { console.log(`::error::${ann(verdictText)}: ${ann(r.target)} (fail-on: ${failOn}).${report ? " Report: " + ann(report) : ""}`); process.exit(1); }
+  // Claude's verdict is the top-level one; the others come from clients[] (older API answers have none: Claude only).
+  if (bad.length) {
+    const names = bad.map(([id, v]) => `${nameOf(id)}: ${v}`).join(", ");
+    console.log(`::error::${ann(names)}: ${ann(r.target)} (fail-on: ${failOn}).${report ? " Report: " + ann(report) : ""}`); process.exit(1);
+  }
 })().catch(e => { console.log(`::error::${ann(e.message || e)}`); process.exit(1); });

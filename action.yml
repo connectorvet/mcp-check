@@ -1,5 +1,5 @@
 name: "connectorvet MCP check"
-description: "Check a remote MCP server the way Claude connects to it, and fail the build when it would break in Claude."
+description: "Check a remote MCP server the way Claude, ChatGPT, GitHub Copilot and Gemini connect, and fail the build when it breaks."
 author: "connectorvet"
 branding:
   icon: "check-circle"
@@ -12,6 +12,10 @@ inputs:
     description: "fail: fail the job when a step fails (broken). warn: also when anything needs attention. never: report only."
     required: false
     default: "fail"
+  assistants:
+    description: "Assistants that gate the job: claude (default), a comma-separated list of claude, chatgpt, copilot, gemini, or all. Every assistant's verdict is in the comment and summary either way."
+    required: false
+    default: "claude"
   api:
     description: "Check API base URL"
     required: false
@@ -34,7 +38,7 @@ inputs:
     default: ${{ github.token }}
 outputs:
   verdict:
-    description: "healthy (Claude can connect), needs attention (Claude can connect, with warnings) or broken (Claude can't connect)"
+    description: "Claude's path: healthy (Claude can connect), needs attention (Claude can connect, with warnings) or broken (Claude can't connect). Other assistants are in the comment and summary."
   report-url:
     description: "Shareable report for this check"
   fix-prompt:
