@@ -9,7 +9,7 @@ inputs:
     description: "Full https URL of the MCP endpoint, for example https://your-app.com/mcp"
     required: true
   fail-on:
-    description: "fail: fail the job when a step fails (broken). warn: also when anything needs attention. never: report only."
+    description: "fail: fail the job when a gated assistant can't connect (broken). warn: also when one needs attention. never: report only."
     required: false
     default: "fail"
   assistants:
