@@ -13,9 +13,9 @@ inputs:
     required: false
     default: "fail"
   assistants:
-    description: "Assistants that gate the job: claude (default), a comma-separated list of claude, chatgpt, copilot, gemini, or all. Every assistant's verdict is in the comment and summary either way."
+    description: "Assistants that gate the job: all (default: Claude, ChatGPT, GitHub Copilot and Gemini) or a comma-separated list of claude, chatgpt, copilot, gemini. Every assistant's verdict is in the comment, summary and outputs either way."
     required: false
-    default: "claude"
+    default: "all"
   api:
     description: "Check API base URL"
     required: false
@@ -38,7 +38,17 @@ inputs:
     default: ${{ github.token }}
 outputs:
   verdict:
-    description: "Claude's path: healthy (Claude can connect), needs attention (Claude can connect, with warnings) or broken (Claude can't connect). Other assistants are in the comment and summary."
+    description: "Worst verdict among the gated assistants: healthy, needs attention or broken"
+  assistants:
+    description: "Every assistant's verdict as JSON, for example {\"claude\":\"healthy\",\"chatgpt\":\"healthy\",\"copilot\":\"broken\",\"gemini\":\"broken\"}"
+  claude-verdict:
+    description: "Claude's verdict: healthy, needs attention or broken"
+  chatgpt-verdict:
+    description: "ChatGPT's verdict: healthy, needs attention or broken (unknown on an older API answer)"
+  copilot-verdict:
+    description: "GitHub Copilot's verdict (VS Code): healthy, needs attention or broken (unknown on an older API answer)"
+  gemini-verdict:
+    description: "Gemini's verdict: healthy, needs attention or broken (unknown on an older API answer)"
   report-url:
     description: "Shareable report for this check"
   fix-prompt:

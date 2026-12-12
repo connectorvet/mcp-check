@@ -24,7 +24,7 @@ jobs:
     if: github.event.deployment_status.state == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: connectorvet/mcp-check@v1
+      - uses: connectorvet/mcp-check@v2
         with:
           url: ${{ github.event.deployment_status.environment_url }}/mcp
 ```
@@ -44,11 +44,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: connectorvet/mcp-check@v1
+      - uses: connectorvet/mcp-check@v2
         with:
           url: https://your-app.com/mcp
           fail-on: warn       # fail, warn or never
-          assistants: all     # claude (default), chatgpt, copilot, gemini or all
+          assistants: all     # all (default), or a list such as claude,chatgpt
 ```
 
 ## Inputs
@@ -57,7 +57,7 @@ jobs:
 |---|---|---|
 | `url` | (required) | Full https URL of the MCP endpoint |
 | `fail-on` | `fail` | `fail`: fail the job when one of the `assistants` can't connect. `warn`: also when anything needs attention. `never`: report only |
-| `assistants` | `claude` | Assistants that gate the job: `claude`, a list such as `claude,chatgpt`, or `all` (Claude, ChatGPT, GitHub Copilot and Gemini). Every verdict is in the comment either way |
+| `assistants` | `all` | Assistants that gate the job: `all` (Claude, ChatGPT, GitHub Copilot and Gemini) or a list such as `claude,chatgpt`. Every verdict is in the comment, summary and outputs either way |
 | `comment` | `changes` | Pull request comment. `changes`: comment when something needs fixing and keep that comment current. `always`: on every run. `never`: no comment |
 | `pr-number` | | Pull request to comment on, when the event doesn't name one. `pull_request` and `deployment_status` events find it themselves |
 | `github-token` | `${{ github.token }}` | Token for the comment. The job needs `permissions: pull-requests: write` |
@@ -68,14 +68,30 @@ jobs:
 
 | Output | |
 |---|---|
-| `verdict` | Claude's path: `healthy` (Claude can connect), `needs attention` (Claude can connect, with warnings) or `broken` (Claude can't connect). The comment and summary also show ChatGPT, GitHub Copilot and Gemini |
+| `verdict` | Worst verdict among the gated `assistants`: `healthy`, `needs attention` or `broken` |
+| `claude-verdict`, `chatgpt-verdict`, `copilot-verdict`, `gemini-verdict` | Each assistant's own verdict (`unknown` if the API gave none) |
+| `assistants` | All four as JSON, for example `{"claude":"healthy","chatgpt":"healthy","copilot":"broken","gemini":"broken"}` |
 | `report-url` | Shareable report for this check, also printed in the log |
 | `fix-prompt` | Ready-to-paste prompt for a coding agent, empty when nothing needs fixing |
 
 The job summary always has the full table and the fix prompt. If you pass outputs to a script, use `env`, never inline
 `${{ }}`, since the fix prompt quotes text from the checked server.
 
+For example, run a step only when Gemini can't connect:
+
+```yaml
+      - if: steps.mcp.outputs.gemini-verdict == 'broken'
+        run: echo "Gemini can't connect yet"
+```
+
 Pull requests from forks get a read-only token, so the action skips the comment there and keeps the job summary.
+
+## Upgrading from v1
+
+v2 checks every assistant by default. In v1, only Claude gated the job and `verdict` was Claude's. In v2, the job
+fails when any of Claude, ChatGPT, GitHub Copilot or Gemini can't connect, and `verdict` is the worst of the gated
+assistants. To keep v1's behaviour, set `assistants: claude` (then `verdict` is Claude's again). `@v1` keeps working
+and does not change.
 
 ## Add the badge to your README
 

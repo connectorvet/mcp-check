@@ -124,9 +124,9 @@ async function prComment(r, report, verdictText) {
   const retries = Math.max(0, Math.min(5, Number(input("retries", "1")) || 0));
   if (!url) { console.log("::error::Set the url input to your MCP endpoint."); process.exit(1); }
   if (!["fail", "warn", "never"].includes(failOn)) { console.log("::error::fail-on must be fail, warn or never."); process.exit(1); }
-  // Which assistants gate the job: claude (default), any of claude, chatgpt, copilot, gemini, or all.
+  // Which assistants gate the job: all (default), or any of claude, chatgpt, copilot, gemini.
   const IDS = ["claude", "chatgpt", "copilot", "gemini"];
-  const raw = input("assistants", "claude").toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const raw = input("assistants", "all").toLowerCase().split(/[\s,]+/).filter(Boolean);
   const gate = raw.includes("all") ? IDS : raw;
   if (!gate.length || gate.some(x => !IDS.includes(x))) { console.log("::error::assistants must be all, or a list of claude, chatgpt, copilot, gemini."); process.exit(1); }
   // r is the newest check result. A later attempt that the API refuses (rate limit) never throws it away.
@@ -178,7 +178,13 @@ async function prComment(r, report, verdictText) {
     "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI assistants connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
     ...(r.fix_prompt ? ["", "<details><summary>Fix brief for a coding agent</summary>", "", fence(r.fix_prompt) + "text", r.fix_prompt, fence(r.fix_prompt), "</details>"] : []),
   ].join("\n"));
-  out("verdict", r.verdict); out("report-url", report); out("fix-prompt", r.fix_prompt || "");
+  // verdict: the worst verdict among the gated assistants. Per assistant: <id>-verdict, plus all of them as JSON in assistants.
+  const each = Object.fromEntries(IDS.map(id => [id, verdictOf(id) || "unknown"]));
+  const worst = gate.map(id => each[id]).filter(v => v !== "unknown").sort((x, y) => rank(y) - rank(x))[0] || r.verdict;
+  out("verdict", worst);
+  for (const id of IDS) out(`${id}-verdict`, each[id]);
+  out("assistants", JSON.stringify(each));
+  out("report-url", report); out("fix-prompt", r.fix_prompt || "");
   await prComment(r, report, verdictText).catch(e => say(`Pull request comment skipped: ${e.message}`));
   // Claude's verdict is the top-level one; the others come from clients[] (older API answers have none: Claude only).
   if (bad.length) {
