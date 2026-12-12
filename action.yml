@@ -16,6 +16,10 @@ inputs:
     description: "Agents that gate the job: all (default: Claude, ChatGPT, GitHub Copilot and Gemini) or a comma-separated list of claude, chatgpt, copilot, gemini. Every agent's verdict is in the comment, summary and outputs either way."
     required: false
     default: "all"
+  fail-under:
+    description: "Fail the job when the agent-readiness grade (how well agents can understand and pick the server's tools) is worse than this letter, A to F. For example C fails on D or F. Empty (default): the grade never fails the job. A server that wasn't graded (sign-in needed, grading pending) only gets a warning."
+    required: false
+    default: ""
   api:
     description: "Check API base URL"
     required: false
@@ -53,6 +57,10 @@ outputs:
     description: "Shareable report for this check"
   fix-prompt:
     description: "Ready-to-paste brief for a coding agent, when something needs fixing"
+  readiness-grade:
+    description: "Agent-readiness grade, A to F: how well agents can understand and pick the server's tools. sign-in needed when the server lists its tools only after sign-in, pending when grading didn't finish in time, none when there was nothing to grade"
+  readiness-score:
+    description: "Agent-readiness score, 0 to 100, when the server was graded (empty otherwise)"
 runs:
   using: "node24"
   main: "index.js"

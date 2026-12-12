@@ -61,6 +61,7 @@ jobs:
 | `comment` | `changes` | Pull request comment. `changes`: comment when something needs fixing and keep that comment current. `always`: on every run. `never`: no comment |
 | `pr-number` | | Pull request to comment on, when the event doesn't name one. `pull_request` and `deployment_status` events find it themselves |
 | `github-token` | `${{ github.token }}` | Token for the comment. The job needs `permissions: pull-requests: write` |
+| `fail-under` | | Fail the job when the agent-readiness grade is worse than this letter, `A` to `F` (`C` fails on `D` or `F`). Empty: the grade never fails the job |
 | `retries` | `1` | Extra attempts, 65 s apart, while a fresh deploy doesn't answer yet |
 | `api` | `https://mcp.connectorvet.ai` | Check API |
 
@@ -73,6 +74,8 @@ jobs:
 | `assistants` | All four as JSON, for example `{"claude":"healthy","chatgpt":"healthy","copilot":"broken","gemini":"broken"}` |
 | `report-url` | Shareable report for this check, also printed in the log |
 | `fix-prompt` | Ready-to-paste prompt for a coding agent, empty when nothing needs fixing |
+| `readiness-grade` | Agent-readiness grade `A` to `F`, or `sign-in needed`, `pending` or `none` |
+| `readiness-score` | Agent-readiness score, 0 to 100, empty when not graded |
 
 The job summary always has the full table and the fix prompt. If you pass outputs to a script, use `env`, never inline
 `${{ }}`, since the fix prompt quotes text from the checked server.
@@ -85,6 +88,32 @@ For example, run a step only when Gemini can't connect:
 ```
 
 Pull requests from forks get a read-only token, so the action skips the comment there and keeps the job summary.
+
+## Agent-readiness grade
+
+Connecting is only half of it: agents also have to understand your tools to pick the right one. The check grades
+that from A to F, with a score out of 100: tool descriptions, parameter docs, read and write hints, and tools that are
+easy to confuse. The grade, up to 5 fixes and a link to [how the grade works](https://connectorvet.ai/guides/readiness-grade)
+are in the job summary and the pull request comment.
+
+The grade doesn't fail the job unless you set `fail-under`:
+
+```yaml
+      - uses: connectorvet/mcp-check@v2
+        id: mcp
+        with:
+          url: https://your-app.com/mcp
+          fail-under: C       # fails on D or F
+      - if: always()
+        env:
+          GRADE: ${{ steps.mcp.outputs.readiness-grade }}
+          SCORE: ${{ steps.mcp.outputs.readiness-score }}
+        run: echo "Agent-readiness grade: $GRADE ($SCORE/100)"
+```
+
+Servers that list their tools only after sign-in (OAuth) can't be graded by the free check, so `readiness-grade` is
+`sign-in needed`. When grading takes too long it is `pending`, and the full grade shows up in the report. In both
+cases `fail-under` doesn't fail the job; the run gets a warning that says why.
 
 ## Upgrading from v1
 

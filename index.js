@@ -19,7 +19,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const RETRY_MS = 65000;
 
 async function check(api, url) {
-  const q = new URLSearchParams({ url, src: "github-action", ref: process.env.GITHUB_REPOSITORY || "" });
+  // grade=1 adds the agent-readiness grade (readiness) to the answer.
+  const q = new URLSearchParams({ url, src: "github-action", ref: process.env.GITHUB_REPOSITORY || "", grade: "1" });
   const res = await fetch(`${api.replace(/\/$/, "")}/api/check?${q}`, { headers: { accept: "application/json", "user-agent": "connectorvet-action/2" } });
   const body = await res.json().catch(() => null);
   if (!body) throw new Error(`The check API answered ${res.status} without JSON.`);
@@ -74,6 +75,28 @@ function assistantsLine(r) {
   return `**Agents:** ${c.map(x => `${mark(x.verdict)} ${esc(x.name)}`).join(" · ")} (${c.filter(x => x.verdict !== "broken").length} of ${c.length} can connect)`;
 }
 
+// ---- Agent-readiness grade ----
+// readiness: graded (A-F, score), signin (tools only listed after sign-in), pending (not done in time), or absent.
+const METHOD_URL = "https://connectorvet.ai/guides/readiness-grade";
+const gradeOf = r => {
+  const rd = r.readiness;
+  if (!rd || typeof rd !== "object") return "none";
+  if (rd.state === "graded" && /^[A-F]$/.test(String(rd.grade))) return String(rd.grade);
+  return { signin: "sign-in needed", pending: "pending" }[rd.state] || "none";
+};
+// Lines for the summary and the comment: the grade, up to 5 fixes, and how the grade works. Empty when there is no grade.
+function readinessLines(r) {
+  const rd = r.readiness, g = gradeOf(r);
+  if (g === "none") return [];
+  const method = rd.method && /^https:\/\//.test(rd.method) ? rd.method : METHOD_URL;
+  if (!/^[A-F]$/.test(g)) return [`**Agent-readiness grade:** ${g}${rd.text ? `. ${esc(rd.text)}` : ""} ([how it works](${encodeURI(method)}))`, ""];
+  const fixes = Array.isArray(rd.fixes) ? rd.fixes : [];
+  const more = fixes.length - Math.min(5, fixes.length) + (Number(rd.more) || 0);
+  return [`**Agent-readiness grade: ${g}${rd.score != null && rd.score !== "" ? ` (${Number(rd.score)}/100)` : ""}**${rd.text ? `. ${esc(rd.text)}` : ""}`,
+    ...(fixes.length ? ["", ...fixes.slice(0, 5).map(f => `- ${esc(f.tool)}: ${esc(f.line)}`), ...(more > 0 ? [`- and ${more} more in the report`] : [])] : []),
+    "", `[How the grade works](${encodeURI(method)})`, ""];
+}
+
 function commentBody(r, report, verdictText, marker) {
   const head = { healthy: "✅", "needs attention": "⚠️", broken: "❌" }[r.head || r.verdict] || "";
   const bad = r.steps.filter(s => s.status === "fail" || s.status === "warn");
@@ -81,6 +104,7 @@ function commentBody(r, report, verdictText, marker) {
     `### ${head} ${esc(verdictText)}: \`${String(r.target).replace(/`/g, "")}\``, "",
     r.head && !bad.length ? "Claude's path passes, but another agent can't rely on this server. See the agents line and the report." : bad.length ? `${bad.length} step${bad.length > 1 ? "s" : ""} need${bad.length > 1 ? "" : "s"} a fix before users can rely on this server.` : (Array.isArray(r.clients) && r.clients.length ? "Every step passed." : "Every step of Claude's path passed."), "",
     ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
+    ...readinessLines(r),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
     "",
@@ -115,7 +139,7 @@ async function prComment(r, report, verdictText) {
     }
     // changes: a healthy check posts nothing new, but still turns an earlier warning comment green.
     if (found) { await gh("PATCH", `/repos/${repo}/issues/comments/${found.id}`, { body }); say(`Updated the check comment on PR #${n}.`); }
-    else if (mode === "always" || r.verdict !== "healthy" || (r.worst && r.worst !== "healthy") || r.head || (r.clients || []).some(c => c.verdict === "broken")) { await gh("POST", `/repos/${repo}/issues/${n}/comments`, { body }); say(`Commented on PR #${n}.`); }
+    else if (mode === "always" || r.verdict !== "healthy" || (r.worst && r.worst !== "healthy") || r.head || r.gradeFail || (r.clients || []).some(c => c.verdict === "broken")) { await gh("POST", `/repos/${repo}/issues/${n}/comments`, { body }); say(`Commented on PR #${n}.`); }
   }
 }
 
@@ -129,6 +153,9 @@ async function prComment(r, report, verdictText) {
   const raw = input("assistants", "all").toLowerCase().split(/[\s,]+/).filter(Boolean);
   const gate = raw.includes("all") ? IDS : raw;
   if (!gate.length || gate.some(x => !IDS.includes(x))) { console.log("::error::assistants must be all, or a list of claude, chatgpt, copilot, gemini."); process.exit(1); }
+  // fail-under: fail the job when the agent-readiness grade is worse than this letter (empty: the grade never fails it).
+  const failUnder = input("fail-under").toUpperCase();
+  if (failUnder && !/^[A-F]$/.test(failUnder)) { console.log(`::error::fail-under must be one letter from A to F (got "${ann(failUnder)}"), or empty to never fail on the grade.`); process.exit(1); }
   // r is the newest check result. A later attempt that the API refuses (rate limit) never throws it away.
   let r = null, err = null, waits = 0;
   for (let i = 0; ; i++) {
@@ -174,9 +201,23 @@ async function prComment(r, report, verdictText) {
     else say(line);
   }
   if (report) say(`Report: ${report}`);
+  // Agent-readiness grade: log it, and gate on it only when it is a letter.
+  const grade = gradeOf(r), rd = r.readiness || {};
+  const graded = /^[A-F]$/.test(grade);
+  if (graded) {
+    say(`Agent-readiness grade: ${grade}${rd.score != null && rd.score !== "" ? ` (${Number(rd.score)}/100)` : ""}${rd.text ? `. ${rd.text}` : ""}`);
+    for (const f of (Array.isArray(rd.fixes) ? rd.fixes : []).slice(0, 5)) say(`  ${f.tool}: ${f.line}`);
+  } else if (grade !== "none") say(`Agent-readiness grade: ${grade}${rd.text ? `. ${rd.text}` : ""}`);
+  const gradeFail = !!(failUnder && graded && grade > failUnder);
+  if (failUnder && !graded) {
+    const why = { "sign-in needed": "the server lists its tools only after sign-in, which the free check can't do", pending: "grading didn't finish in time" }[grade] || "the check returned no grade";
+    console.log(`::warning title=Agent-readiness grade::Not graded: ${ann(why)}, so fail-under: ${failUnder} did not gate this run.`);
+  }
+  r.gradeFail = gradeFail;
   summary([
     `### ${esc(verdictText)}: ${esc(r.target)}`, "",
     ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
+    ...readinessLines(r),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
     "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI agents connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
@@ -189,11 +230,14 @@ async function prComment(r, report, verdictText) {
   for (const id of IDS) out(`${id}-verdict`, each[id]);
   out("assistants", JSON.stringify(each));
   out("report-url", report); out("fix-prompt", r.fix_prompt || "");
+  out("readiness-grade", grade); out("readiness-score", graded && rd.score != null && rd.score !== "" ? String(Number(rd.score)) : "");
   r.worst = worst;
   await prComment(r, report, verdictText).catch(e => say(`Pull request comment skipped: ${e.message}`));
   // Claude's verdict is the top-level one; the others come from clients[] (older API answers have none: Claude only).
   if (bad.length) {
     const names = bad.map(([id, v]) => `${nameOf(id)}: ${v}`).join(", ");
-    console.log(`::error::${ann(names)}: ${ann(r.target)} (fail-on: ${failOn}).${report ? " Report: " + ann(report) : ""}`); process.exit(1);
+    console.log(`::error::${ann(names)}: ${ann(r.target)} (fail-on: ${failOn}).${report ? " Report: " + ann(report) : ""}`);
   }
+  if (gradeFail) console.log(`::error title=Agent-readiness grade::Agent-readiness grade ${grade} is worse than ${failUnder}: ${ann(r.target)} (fail-under: ${failUnder}).${report ? " Report: " + ann(report) : ""}`);
+  if (bad.length || gradeFail) process.exit(1);
 })().catch(e => { console.log(`::error::${ann(e.message || e)}`); process.exit(1); });
