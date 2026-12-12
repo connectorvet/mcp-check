@@ -1,6 +1,6 @@
 # connectorvet MCP check
 
-[![Self-test](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml/badge.svg)](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml)
+[![Self-test](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml/badge.svg)](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml) [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-connectorvet%20MCP%20check-black?logo=github)](https://github.com/marketplace/actions/connectorvet-mcp-check) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-ai.connectorvet%2Fcheck-black)](https://registry.modelcontextprotocol.io/v0/servers?search=ai.connectorvet)
 
 Fail the build when your remote MCP server would break in an AI agent, and get the report and a fix prompt right on the pull request.
 
@@ -119,6 +119,15 @@ curl --fail "https://mcp.connectorvet.ai/api/check?url=https://your-app.com/mcp&
 The [Builder pass](https://connectorvet.ai/#pricing) runs a quick check every 5 minutes and the full check for every
 agent hourly, with sign-in tests, tool-call tests, alerts and a status page, for up to 3 servers. The Agency plan
 covers 25 servers with a quick check every minute.
+
+## Use connectorvet from your agent
+
+connectorvet is also an MCP server, so your coding agent can run the check itself:
+
+- Claude Code: `claude mcp add --transport http connectorvet https://connectorvet.ai/mcp`
+- Codex: `codex mcp add connectorvet --url https://connectorvet.ai/mcp`
+- Gemini CLI: `gemini extensions install https://github.com/connectorvet/mcp-check`
+- VS Code: add `https://connectorvet.ai/mcp` as an HTTP MCP server
 
 Claude is a trademark of Anthropic. ChatGPT is a trademark of OpenAI. GitHub Copilot is a trademark of the Microsoft
 group of companies. Gemini is a trademark of Google LLC.

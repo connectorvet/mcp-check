@@ -1,0 +1,11 @@
+{
+  "name": "connectorvet",
+  "version": "1.0.0",
+  "description": "Check any remote MCP server the way Claude, ChatGPT, GitHub Copilot and Gemini connect, and see your connectorvet passes and reports.",
+  "mcpServers": {
+    "connectorvet": {
+      "httpUrl": "https://connectorvet.ai/mcp"
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}
