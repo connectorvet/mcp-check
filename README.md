@@ -90,7 +90,7 @@ Pull requests from forks get a read-only token, so the action skips the comment 
 
 v2 checks every AI app by default. In v1, only Claude gated the job and `verdict` was Claude's. In v2, the job
 fails when any of Claude, ChatGPT, GitHub Copilot or Gemini can't connect, and `verdict` is the worst of the gated
-assistants. To keep v1's behaviour, set `assistants: claude` (then `verdict` is Claude's again). With `fail-on: warn`, any gated AI app's warnings fail
+AI apps. To keep v1's behaviour, set `assistants: claude` (then `verdict` is Claude's again). With `fail-on: warn`, any gated AI app's warnings fail
 the job too. `@v1` keeps working and does not change.
 
 ## Add the badge to your README
