@@ -2,12 +2,12 @@
 
 [![Self-test](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml/badge.svg)](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml)
 
-Fail the build when your remote MCP server would break in an AI app, and get the report and a fix prompt right on the pull request.
+Fail the build when your remote MCP server would break in an AI agent, and get the report and a fix prompt right on the pull request.
 
 The action runs [connectorvet](https://connectorvet.ai)'s free check the way Claude, ChatGPT, GitHub Copilot and Gemini
 connect: reach and CDN rules, OAuth protected resource metadata (RFC 9728), authorization server metadata, client
-registration with each AI app's callbacks, and for servers without sign-in, `tools/list` plus a directory readiness
-lint. Every failing step comes with a fix, and each AI app gets its own verdict. No API key.
+registration with each agent's callbacks, and for servers without sign-in, `tools/list` plus a directory readiness
+lint. Every failing step comes with a fix, and each agent gets its own verdict. No API key.
 
 ## Check every pull request's preview deploy
 
@@ -29,7 +29,7 @@ jobs:
           url: ${{ github.event.deployment_status.environment_url }}/mcp
 ```
 
-When something needs fixing, the pull request gets one comment with a verdict for each AI app, every step, the fix for each, and a
+When something needs fixing, the pull request gets one comment with a verdict for each agent, every step, the fix for each, and a
 ready-to-paste prompt for Claude Code, Cursor, Codex or any coding agent. Later runs edit that same comment, and it turns
 green once the server passes.
 
@@ -57,7 +57,7 @@ jobs:
 |---|---|---|
 | `url` | (required) | Full https URL of the MCP endpoint |
 | `fail-on` | `fail` | `fail`: fail the job when one of the `assistants` can't connect. `warn`: also when anything needs attention. `never`: report only |
-| `assistants` | `all` | AI apps that gate the job: `all` (Claude, ChatGPT, GitHub Copilot and Gemini) or a list such as `claude,chatgpt`. Every verdict is in the comment, summary and outputs either way |
+| `assistants` | `all` | Agents that gate the job: `all` (Claude, ChatGPT, GitHub Copilot and Gemini) or a list such as `claude,chatgpt`. Every verdict is in the comment, summary and outputs either way |
 | `comment` | `changes` | Pull request comment. `changes`: comment when something needs fixing and keep that comment current. `always`: on every run. `never`: no comment |
 | `pr-number` | | Pull request to comment on, when the event doesn't name one. `pull_request` and `deployment_status` events find it themselves |
 | `github-token` | `${{ github.token }}` | Token for the comment. The job needs `permissions: pull-requests: write` |
@@ -69,7 +69,7 @@ jobs:
 | Output | |
 |---|---|
 | `verdict` | Worst verdict among the gated `assistants`: `healthy`, `needs attention` or `broken` |
-| `claude-verdict`, `chatgpt-verdict`, `copilot-verdict`, `gemini-verdict` | Each AI app's own verdict (`unknown` if the API gave none) |
+| `claude-verdict`, `chatgpt-verdict`, `copilot-verdict`, `gemini-verdict` | Each agent's own verdict (`unknown` if the API gave none) |
 | `assistants` | All four as JSON, for example `{"claude":"healthy","chatgpt":"healthy","copilot":"broken","gemini":"broken"}` |
 | `report-url` | Shareable report for this check, also printed in the log |
 | `fix-prompt` | Ready-to-paste prompt for a coding agent, empty when nothing needs fixing |
@@ -88,9 +88,9 @@ Pull requests from forks get a read-only token, so the action skips the comment 
 
 ## Upgrading from v1
 
-v2 checks every AI app by default. In v1, only Claude gated the job and `verdict` was Claude's. In v2, the job
+v2 checks every agent by default. In v1, only Claude gated the job and `verdict` was Claude's. In v2, the job
 fails when any of Claude, ChatGPT, GitHub Copilot or Gemini can't connect, and `verdict` is the worst of the gated
-AI apps. To keep v1's behaviour, set `assistants: claude` (then `verdict` is Claude's again). With `fail-on: warn`, any gated AI app's warnings fail
+agents. To keep v1's behaviour, set `assistants: claude` (then `verdict` is Claude's again). With `fail-on: warn`, any gated agent's warnings fail
 the job too. `@v1` keeps working and does not change.
 
 ## Add the badge to your README
@@ -100,13 +100,13 @@ the job too. `@v1` keeps working and does not change.
 ```
 
 It shows the latest result and links to the full report. Add `&client=chatgpt`, `copilot`, `gemini` or `all` for other
-AI apps. The URL must have been checked at least once.
+agents. The URL must have been checked at least once.
 
 ## Limits and privacy
 
 The free check allows one check per server URL a minute (a repeat gets that result) and 12 checks a minute per runner.
 If the API is busy or rate limits the runner, the action waits as long as it asks. The check only talks to the public
-endpoints an AI app would reach; it never signs in. Reports are kept for 90 days. Anyone with a report link can open it, so a comment on a public repo shows it to everyone.
+endpoints an agent would reach; it never signs in. Reports are kept for 90 days. Anyone with a report link can open it, so a comment on a public repo shows it to everyone.
 
 Without the action:
 
@@ -117,7 +117,7 @@ curl --fail "https://mcp.connectorvet.ai/api/check?url=https://your-app.com/mcp&
 ## Watch it between deploys
 
 The [Builder pass](https://connectorvet.ai/#pricing) runs a quick check every 5 minutes and the full check for every
-AI app hourly, with sign-in tests, tool-call tests, alerts and a status page, for up to 3 servers. The Agency plan
+agent hourly, with sign-in tests, tool-call tests, alerts and a status page, for up to 3 servers. The Agency plan
 covers 25 servers with a quick check every minute.
 
 Claude is a trademark of Anthropic. ChatGPT is a trademark of OpenAI. GitHub Copilot is a trademark of the Microsoft

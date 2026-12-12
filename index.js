@@ -66,12 +66,12 @@ async function prNumbers() {
   return [];
 }
 
-// One line with each AI app's verdict, from the check's clients list (absent on older API answers).
+// One line with each agent's verdict, from the check's clients list (absent on older API answers).
 function assistantsLine(r) {
   const c = Array.isArray(r.clients) ? r.clients : [];
   if (!c.length) return "";
   const mark = v => v === "broken" ? "❌" : v === "healthy" ? "✅" : "⚠️";
-  return `**AI apps:** ${c.map(x => `${mark(x.verdict)} ${esc(x.name)}`).join(" · ")} (${c.filter(x => x.verdict !== "broken").length} of ${c.length} can connect)`;
+  return `**Agents:** ${c.map(x => `${mark(x.verdict)} ${esc(x.name)}`).join(" · ")} (${c.filter(x => x.verdict !== "broken").length} of ${c.length} can connect)`;
 }
 
 function commentBody(r, report, verdictText, marker) {
@@ -79,7 +79,7 @@ function commentBody(r, report, verdictText, marker) {
   const bad = r.steps.filter(s => s.status === "fail" || s.status === "warn");
   const lines = [marker,
     `### ${head} ${esc(verdictText)}: \`${String(r.target).replace(/`/g, "")}\``, "",
-    r.head && !bad.length ? "Claude's path passes, but another AI app can't rely on this server. See the AI apps line and the report." : bad.length ? `${bad.length} step${bad.length > 1 ? "s" : ""} need${bad.length > 1 ? "" : "s"} a fix before users can rely on this server.` : (Array.isArray(r.clients) && r.clients.length ? "Every step passed." : "Every step of Claude's path passed."), "",
+    r.head && !bad.length ? "Claude's path passes, but another agent can't rely on this server. See the agents line and the report." : bad.length ? `${bad.length} step${bad.length > 1 ? "s" : ""} need${bad.length > 1 ? "" : "s"} a fix before users can rely on this server.` : (Array.isArray(r.clients) && r.clients.length ? "Every step passed." : "Every step of Claude's path passed."), "",
     ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
@@ -92,7 +92,7 @@ function commentBody(r, report, verdictText, marker) {
   }
   const sha = (process.env.GITHUB_SHA || "").slice(0, 7);
   lines.push((report && /^https:\/\//.test(report) ? `[Full report](${encodeURI(report)}) · ` : "") +
-    `Checked${sha ? ` at ${sha}` : ""} the way AI apps connect, by [connectorvet](https://connectorvet.ai). ` +
+    `Checked${sha ? ` at ${sha}` : ""} the way AI agents connect, by [connectorvet](https://connectorvet.ai). ` +
     "Watch it between deploys with the [Builder pass](https://connectorvet.ai/#pricing).");
   return lines.join("\n");
 }
@@ -124,7 +124,7 @@ async function prComment(r, report, verdictText) {
   const retries = Math.max(0, Math.min(5, Number(input("retries", "1")) || 0));
   if (!url) { console.log("::error::Set the url input to your MCP endpoint."); process.exit(1); }
   if (!["fail", "warn", "never"].includes(failOn)) { console.log("::error::fail-on must be fail, warn or never."); process.exit(1); }
-  // Which AI apps gate the job: all (default), or any of claude, chatgpt, copilot, gemini.
+  // Which agents gate the job: all (default), or any of claude, chatgpt, copilot, gemini.
   const IDS = ["claude", "chatgpt", "copilot", "gemini"];
   const raw = input("assistants", "all").toLowerCase().split(/[\s,]+/).filter(Boolean);
   const gate = raw.includes("all") ? IDS : raw;
@@ -152,18 +152,18 @@ async function prComment(r, report, verdictText) {
   // Claude's verdict is the top-level one; the others come from clients[]. An older API answer without clients gates on Claude only.
   const cl = Array.isArray(r.clients) ? r.clients : [];
   if (!cl.length && gate.some(id => id !== "claude")) console.log("::warning::The check API returned no per-app verdicts, so Claude's verdict gated this run.");
-  // Claude's verdict is always known; another AI app's only when the API listed it (else null: "unknown", and it can't gate).
+  // Claude's verdict is always known; another agent's only when the API listed it (else null: "unknown", and it can't gate).
   const verdictOf = id => id === "claude" ? r.verdict : ((cl.find(c => c.id === id) || {}).verdict || null);
   for (const id of gate) if (cl.length && !verdictOf(id)) console.log(`::warning::The check API returned no verdict for ${id}, so it did not gate this run.`);
   const nameOf = id => (cl.find(c => c.id === id) || {}).name || (id === "claude" ? "Claude" : id);
   const bad = gate.map(id => [id, verdictOf(id)]).filter(([, v]) => v && ((failOn === "fail" && v === "broken") || (failOn === "warn" && v !== "healthy")));
-  // The headline follows the gate (whatever fail-on says): a gated AI app worse off than Claude leads with its own verdict.
+  // The headline follows the gate (whatever fail-on says): a gated agent worse off than Claude leads with its own verdict.
   const rank = v => ({ healthy: 0, "needs attention": 1, broken: 2 })[v] ?? 0;
   const lead = gate.includes("claude") && rank(r.verdict) === 2 ? null : gate.filter(id => id !== "claude").map(id => [id, verdictOf(id)]).filter(([, v]) => v).sort((x, y) => rank(y[1]) - rank(x[1])).find(([, v]) => rank(v) > (gate.includes("claude") ? rank(r.verdict) : -1) && rank(v) > 0);
   const leadClient = lead && cl.find(c => c.id === lead[0]);
   if (leadClient) { verdictText = leadClient.text || `${leadClient.name} can't connect`; r.head = leadClient.verdict === "broken" ? "broken" : "needs attention"; }
-  // Every gated AI app healthy: say so for all of them, not only Claude.
-  if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "healthy")) verdictText = "Every AI app can connect";
+  // Every gated agent healthy: say so for all of them, not only Claude.
+  if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "healthy")) verdictText = "Every agent can connect";
   const report = r.report_url || (r.report_id ? `https://connectorvet.ai/r/${r.report_id}` : "");
   say(r.summary);
   if (r.cached) say(`Cached: ${r.note || "this URL was checked less than a minute ago, so this is that result."}`);
@@ -179,10 +179,10 @@ async function prComment(r, report, verdictText) {
     ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
-    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI apps connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
+    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI agents connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
     ...(r.fix_prompt ? ["", "<details><summary>Fix brief for a coding agent</summary>", "", fence(r.fix_prompt) + "text", r.fix_prompt, fence(r.fix_prompt), "</details>"] : []),
   ].join("\n"));
-  // verdict: the worst verdict among the gated AI apps. Per AI app: <id>-verdict, plus all of them as JSON in assistants.
+  // verdict: the worst verdict among the gated agents. Per agent: <id>-verdict, plus all of them as JSON in assistants.
   const each = Object.fromEntries(IDS.map(id => [id, verdictOf(id) || "unknown"]));
   const worst = gate.map(id => each[id]).filter(v => v !== "unknown").sort((x, y) => rank(y) - rank(x))[0] || r.verdict;
   out("verdict", worst);
