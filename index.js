@@ -151,7 +151,7 @@ async function prComment(r, report, verdictText) {
   let verdictText = r.verdict_text || VERDICT_TEXT[r.verdict] || r.verdict;
   // Claude's verdict is the top-level one; the others come from clients[]. An older API answer without clients gates on Claude only.
   const cl = Array.isArray(r.clients) ? r.clients : [];
-  if (!cl.length && gate.some(id => id !== "claude")) console.log("::warning::The check API returned no per-app verdicts, so Claude's verdict gated this run.");
+  if (!cl.length && gate.some(id => id !== "claude")) console.log("::warning::The check API returned no per-agent verdicts, so Claude's verdict gated this run.");
   // Claude's verdict is always known; another agent's only when the API listed it (else null: "unknown", and it can't gate).
   const verdictOf = id => id === "claude" ? r.verdict : ((cl.find(c => c.id === id) || {}).verdict || null);
   for (const id of gate) if (cl.length && !verdictOf(id)) console.log(`::warning::The check API returned no verdict for ${id}, so it did not gate this run.`);
