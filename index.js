@@ -94,7 +94,9 @@ function readinessLines(r) {
   if (!/^[A-F]$/.test(g)) return [`**Agent-readiness grade:** ${g}${rd.text ? `. ${esc(rd.text)}` : ""} ([how it works](${encodeURI(method)}))`, ""];
   const fixes = Array.isArray(rd.fixes) ? rd.fixes : [];
   const more = fixes.length - Math.min(5, fixes.length) + (Number(rd.more) || 0);
-  return [`**Agent-readiness grade: ${g}${rd.score != null && rd.score !== "" ? ` (${Number(rd.score)}/100)` : ""}**${rd.text ? `. ${esc(rd.text)}` : ""}`,
+  // rd.text repeats the grade ("Agent-readiness grade B (87/100).") on graded results: don't print it twice.
+  const extra = rd.text && !/^Agent-readiness grade [A-F]\b/.test(rd.text) ? `. ${esc(rd.text)}` : "";
+  return [`**Agent-readiness grade: ${g}${rd.score != null && rd.score !== "" ? ` (${Number(rd.score)}/100)` : ""}**${extra}`,
     ...(fixes.length ? ["", ...fixes.slice(0, 5).map(f => `- ${esc(f.tool)}: ${esc(f.line)}`), ...(more > 0 ? [`- and ${more} more in the report`] : [])] : []),
     "", `[How the grade works](${encodeURI(method)})`, ""];
 }
