@@ -195,7 +195,9 @@ async function prComment(r, report, verdictText) {
   if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "healthy")) verdictText = "Ready for every major agent";
   // AI-led: once the API has graded the tools, the headline leads with what the grade means ("Agent-ready, grade A").
   const hl = r.headline && typeof r.headline.title === "string" && /^[A-F]$/.test(r.headline.grade || "") ? r.headline : null;
-  if (!leadClient && hl && r.verdict !== "broken") verdictText = `${hl.title}, grade ${hl.grade}`;
+  // Only when nothing needs fixing: warnings or agents that can't connect keep their own words, with the grade after them.
+  const clean = r.verdict === "healthy" && !(r.assistants && Array.isArray(r.assistants.cant) && r.assistants.cant.length);
+  if (hl) verdictText = !leadClient && clean ? `${hl.title}, grade ${hl.grade}` : `${verdictText} (agent-readiness grade ${hl.grade})`;
   const report = r.report_url || (r.report_id ? `https://connectorvet.ai/r/${r.report_id}` : "");
   say(r.summary);
   if (r.cached) say(`Cached: ${r.note || "this URL was checked less than a minute ago, so this is that result."}`);
