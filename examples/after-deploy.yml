@@ -1,0 +1,21 @@
+# Check the server right after your deploy step, using the URL that step outputs.
+name: Deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Any deploy step that outputs the deployed URL. With Cloudflare Workers, for example:
+      - id: deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - uses: connectorvet/mcp-check@v2
+        with:
+          url: ${{ steps.deploy.outputs.deployment-url }}/mcp
+          retries: 2         # a fresh deploy can take a moment to answer

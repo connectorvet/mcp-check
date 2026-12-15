@@ -18,10 +18,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // The check API answers repeats of a URL within 60 seconds from cache, so retries wait past that.
 const RETRY_MS = 65000;
 
+// CONNECTORVET_TEST set (our own self-test): mark the request, so connectorvet's stats don't count it as a real check.
 async function check(api, url) {
   // grade=1 adds the agent-readiness grade (readiness) to the answer.
   const q = new URLSearchParams({ url, src: "github-action", ref: process.env.GITHUB_REPOSITORY || "", grade: "1" });
-  const res = await fetch(`${api.replace(/\/$/, "")}/api/check?${q}`, { headers: { accept: "application/json", "user-agent": "connectorvet-action/2" } });
+  const res = await fetch(`${api.replace(/\/$/, "")}/api/check?${q}`, { headers: { accept: "application/json", "user-agent": "connectorvet-action/2", ...(process.env.CONNECTORVET_TEST ? { "x-connectorvet-test": "1" } : {}) } });
   const body = await res.json().catch(() => null);
   if (!body) throw new Error(`The check API answered ${res.status} without JSON.`);
   if (body.ok === false) {
@@ -79,6 +80,14 @@ function assistantsLine(r) {
 
 // ---- Agent-readiness grade ----
 // readiness: graded (A-F, score), signin (tools only listed after sign-in), pending (not done in time), or absent.
+// README badge for the checked URL: shows the latest result and links to the full report.
+const badgeMarkdown = (api, url) => {
+  const base = String(api).replace(/\/+$/, ""), enc = encodeURIComponent(url);
+  return `[![connectorvet](${base}/badge.svg?url=${enc})](${base}/latest?url=${enc})`;
+};
+// Offered in the summary and the comment only when every agent connects (no per-agent list: Claude's verdict decides).
+const allHealthy = r => r.verdict === "healthy" && (Array.isArray(r.clients) ? r.clients : []).every(c => c.verdict === "healthy");
+const badgeLines = (r, badge) => badge && allHealthy(r) ? ["Add this badge to your README:", "", fence(badge) + "md", badge, fence(badge), ""] : [];
 const METHOD_URL = "https://connectorvet.ai/guides/readiness-grade";
 const gradeOf = r => {
   const rd = r.readiness;
@@ -101,7 +110,7 @@ function readinessLines(r) {
     "", `[How the grade works](${encodeURI(method)})`, ""];
 }
 
-function commentBody(r, report, verdictText, marker) {
+function commentBody(r, report, verdictText, marker, badge) {
   const head = { healthy: "✅", "needs attention": "⚠️", broken: "❌" }[r.head || r.verdict] || "";
   const bad = r.steps.filter(s => s.status === "fail" || s.status === "warn");
   const lines = [marker,
@@ -118,6 +127,7 @@ function commentBody(r, report, verdictText, marker) {
     const fp = r.fix_prompt.length > 50000 ? r.fix_prompt.slice(0, 50000) + "\n[cut: open the report for the rest]" : r.fix_prompt;
     lines.push("<details><summary><b>Fix prompt</b>: paste it into your coding agent</summary>", "", fence(fp) + "text", fp, fence(fp), "</details>", "");
   }
+  lines.push(...badgeLines(r, badge));
   const sha = (process.env.GITHUB_SHA || "").slice(0, 7);
   lines.push((report && /^https:\/\//.test(report) ? `[Full report](${encodeURI(report)}) · ` : "") +
     `Checked${sha ? ` at ${sha}` : ""} the way AI agents connect, by [connectorvet](https://connectorvet.ai). ` +
@@ -125,7 +135,7 @@ function commentBody(r, report, verdictText, marker) {
   return lines.join("\n");
 }
 
-async function prComment(r, report, verdictText) {
+async function prComment(r, report, verdictText, badge) {
   const mode = input("comment", "changes").toLowerCase();
   if (mode === "never" || !input("github-token")) return;
   const repo = process.env.GITHUB_REPOSITORY;
@@ -133,7 +143,7 @@ async function prComment(r, report, verdictText) {
   const nums = await prNumbers();
   if (!nums.length) return;
   const marker = `<!-- connectorvet-action ${require("node:crypto").createHash("sha256").update(String(r.target)).digest("hex").slice(0, 16)} -->`;
-  const body = commentBody(r, report, verdictText, marker);
+  const body = commentBody(r, report, verdictText, marker, badge);
   for (const n of nums) {
     let found = null;
     for (let page = 1; page <= 10 && !found; page++) {
@@ -223,6 +233,7 @@ async function prComment(r, report, verdictText) {
     console.log(`::warning title=Agent-readiness grade::Not graded: ${ann(why)}, so fail-under: ${failUnder} did not gate this run.`);
   }
   r.gradeFail = gradeFail;
+  const badge = badgeMarkdown(api, url);
   summary([
     `### ${esc(verdictText)}: ${esc(r.target)}`, "",
     ...(assistantsLine(r) ? [assistantsLine(r), ""] : []),
@@ -231,6 +242,7 @@ async function prComment(r, report, verdictText) {
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
     "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI agents connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
     ...(r.fix_prompt ? ["", "<details><summary>Fix brief for a coding agent</summary>", "", fence(r.fix_prompt) + "text", r.fix_prompt, fence(r.fix_prompt), "</details>"] : []),
+    ...(allHealthy(r) ? ["", ...badgeLines(r, badge)] : []),
   ].join("\n"));
   // verdict: the worst verdict among the gated agents. Per agent: <id>-verdict, plus all of them as JSON in assistants.
   const each = Object.fromEntries(IDS.map(id => [id, verdictOf(id) || "unknown"]));
@@ -239,9 +251,10 @@ async function prComment(r, report, verdictText) {
   for (const id of IDS) out(`${id}-verdict`, each[id]);
   out("assistants", JSON.stringify(each));
   out("report-url", report); out("fix-prompt", r.fix_prompt || "");
+  out("badge-markdown", badge);
   out("readiness-grade", grade); out("readiness-score", graded && rd.score != null && rd.score !== "" ? String(Number(rd.score)) : "");
   r.worst = worst;
-  await prComment(r, report, verdictText).catch(e => say(`Pull request comment skipped: ${e.message}`));
+  await prComment(r, report, verdictText, badge).catch(e => say(`Pull request comment skipped: ${e.message}`));
   // Claude's verdict is the top-level one; the others come from clients[] (older API answers have none: Claude only).
   if (bad.length) {
     const names = bad.map(([id, v]) => `${nameOf(id)}: ${v}`).join(", ");

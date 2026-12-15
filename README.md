@@ -4,18 +4,64 @@
 
 Fail the build when your remote MCP server would break in an AI agent, and get the report and a fix prompt right on the pull request.
 
+## Quick start
+
+Save this as `.github/workflows/mcp-check.yml`, set `url`, and push. That's it: no API key, no sign-up.
+
+```yaml
+name: MCP check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"   # nightly, catches breakage that isn't from your code
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write     # for the pull request comment
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: connectorvet/mcp-check@v2
+        with:
+          url: https://your-app.com/mcp
+          fail-on: fail      # fail when an agent can't connect; warn is stricter, never only reports
+```
+
+The job fails when Claude, ChatGPT, GitHub Copilot or Gemini can't connect. The job summary shows each agent's
+verdict, every step with its fix, and a fix prompt for your coding agent. When something needs fixing on a pull
+request, it also gets one comment with all of that; later runs edit the same comment, and it turns green once the
+server passes.
+
 The action runs [connectorvet](https://connectorvet.ai)'s free check the way Claude, ChatGPT, GitHub Copilot and Gemini
 connect: reach and CDN rules, OAuth protected resource metadata (RFC 9728), authorization server metadata, client
 registration with each agent's callbacks, and for servers without sign-in, `tools/list` plus a directory readiness
 lint. Every failing step comes with a fix, and each agent gets its own verdict. No API key.
 
-## Check every pull request's preview deploy
+## Recipes
 
-Vercel, Netlify, Cloudflare and most hosts report a `deployment_status` when a preview is up. Check it and comment on the
-pull request:
+Ready-to-copy files are in [`examples/`](examples).
+
+**Check right after a deploy.** Point `url` at the URL your deploy step outputs
+([after-deploy.yml](examples/after-deploy.yml)):
 
 ```yaml
-name: MCP check
+      - id: deploy
+        uses: cloudflare/wrangler-action@v3   # or any deploy step that outputs the URL
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - uses: connectorvet/mcp-check@v2
+        with:
+          url: ${{ steps.deploy.outputs.deployment-url }}/mcp
+          retries: 2         # a fresh deploy can take a moment to answer
+```
+
+**Check each pull request's preview.** Vercel, Netlify, Cloudflare and most hosts report a `deployment_status` when a
+preview is up ([preview-per-pr.yml](examples/preview-per-pr.yml)):
+
+```yaml
 on: deployment_status
 permissions:
   pull-requests: write
@@ -29,27 +75,21 @@ jobs:
           url: ${{ github.event.deployment_status.environment_url }}/mcp
 ```
 
-When something needs fixing, the pull request gets one comment with a verdict for each agent, every step, the fix for each, and a
-ready-to-paste prompt for Claude Code, Cursor, Codex or any coding agent. Later runs edit that same comment, and it turns
-green once the server passes.
+**Open an issue when the nightly check fails.** Add a step with `if: failure()` that runs `gh issue create`, with
+`permissions: issues: write`. [nightly-issue.yml](examples/nightly-issue.yml) does it and skips the issue when one is
+already open.
 
-## Check production on a schedule
+## Add the badge
 
-```yaml
-name: MCP check
-on:
-  schedule: [{ cron: "0 * * * *" }]
-  workflow_dispatch:
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: connectorvet/mcp-check@v2
-        with:
-          url: https://your-app.com/mcp
-          fail-on: warn       # fail, warn or never
-          assistants: all     # all (default), or a list such as claude,chatgpt
+Paste this into your README, with your URL encoded after `url=`:
+
+```md
+[![connectorvet](https://mcp.connectorvet.ai/badge.svg?url=https%3A%2F%2Fyour-app.com%2Fmcp)](https://mcp.connectorvet.ai/latest?url=https%3A%2F%2Fyour-app.com%2Fmcp)
 ```
+
+Or skip the encoding: once every agent connects, the job summary and the pull request comment give you the snippet for
+your URL, and the `badge-markdown` output has it on every run. The badge shows the latest result and links to the full
+report. Add `&client=chatgpt`, `copilot`, `gemini` or `all` for other agents. The URL must have been checked at least once.
 
 ## Inputs
 
@@ -74,6 +114,7 @@ jobs:
 | `assistants` | All four as JSON, for example `{"claude":"healthy","chatgpt":"healthy","copilot":"broken","gemini":"broken"}` |
 | `report-url` | Shareable report for this check, also printed in the log |
 | `fix-prompt` | Ready-to-paste prompt for a coding agent, empty when nothing needs fixing |
+| `badge-markdown` | README badge Markdown for the checked URL, linking to its latest report |
 | `readiness-grade` | Agent-readiness grade `A` to `F`, or `sign-in needed`, `pending` or `none` |
 | `readiness-score` | Agent-readiness score, 0 to 100, empty when not graded |
 
@@ -121,15 +162,6 @@ v2 checks every agent by default. In v1, only Claude gated the job and `verdict`
 fails when any of Claude, ChatGPT, GitHub Copilot or Gemini can't connect, and `verdict` is the worst of the gated
 agents. To keep v1's behaviour, set `assistants: claude` (then `verdict` is Claude's again). With `fail-on: warn`, any gated agent's warnings fail
 the job too. `@v1` keeps working and does not change.
-
-## Add the badge to your README
-
-```md
-[![connectorvet](https://mcp.connectorvet.ai/badge.svg?url=https%3A%2F%2Fyour-app.com%2Fmcp)](https://mcp.connectorvet.ai/latest?url=https%3A%2F%2Fyour-app.com%2Fmcp)
-```
-
-It shows the latest result and links to the full report. Add `&client=chatgpt`, `copilot`, `gemini` or `all` for other
-agents. The URL must have been checked at least once.
 
 ## Limits and privacy
 

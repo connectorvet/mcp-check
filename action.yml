@@ -55,6 +55,8 @@ outputs:
     description: "Gemini's verdict: healthy, needs attention or broken (unknown on an older API answer)"
   report-url:
     description: "Shareable report for this check"
+  badge-markdown:
+    description: "README badge Markdown for the checked URL: shows the latest result and links to the full report"
   fix-prompt:
     description: "Ready-to-paste brief for a coding agent, when something needs fixing"
   readiness-grade:

@@ -1,0 +1,29 @@
+# Nightly check of production that opens an issue when an agent can't connect (one open issue at a time).
+name: MCP check (nightly)
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: connectorvet/mcp-check@v2
+        id: mcp
+        with:
+          url: https://your-app.com/mcp
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ steps.mcp.outputs.report-url }}
+          AGENTS: ${{ steps.mcp.outputs.assistants }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="MCP check: an agent can't connect"
+          if [ -z "$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')" ]; then
+            gh issue create --title "$title" --body "Agents: $AGENTS"$'\n\n'"Report: $REPORT"$'\n'"Run: $RUN"
+          fi

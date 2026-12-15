@@ -7,7 +7,18 @@ on:
 permissions:
   contents: read
   pull-requests: write
+env:
+  # Marks our own checks as test traffic, so connectorvet doesn't count them as real ones.
+  CONNECTORVET_TEST: "1"
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --test test/*.test.mjs
   check:
     runs-on: ubuntu-latest
     steps:
@@ -24,9 +35,12 @@ jobs:
           REPORT: ${{ steps.mcp.outputs.report-url }}
           ASSISTANTS: ${{ steps.mcp.outputs.assistants }}
           GEMINI: ${{ steps.mcp.outputs.gemini-verdict }}
+          BADGE: ${{ steps.mcp.outputs.badge-markdown }}
         run: |
           echo "verdict=$VERDICT report=$REPORT assistants=$ASSISTANTS gemini=$GEMINI"
+          echo "badge=$BADGE"
           test -n "$REPORT"
+          [[ "$BADGE" == "[![connectorvet](https://mcp.connectorvet.ai/badge.svg?url=https%3A%2F%2Fhuggingface.co%2Fmcp)](https://mcp.connectorvet.ai/latest?url=https%3A%2F%2Fhuggingface.co%2Fmcp)" ]]
           ok='^(healthy|needs attention|broken)$'
           [[ "$VERDICT" =~ $ok ]] && [[ "$GEMINI" =~ $ok ]]
           echo "$ASSISTANTS" | jq -e '[.claude, .chatgpt, .copilot, .gemini] | all(. == "healthy" or . == "needs attention" or . == "broken")'

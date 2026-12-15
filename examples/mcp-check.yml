@@ -1,0 +1,20 @@
+# Quick start: copy to .github/workflows/mcp-check.yml and set url.
+name: MCP check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"   # nightly, catches breakage that isn't from your code (hosts, CDNs, agent changes)
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write     # for the pull request comment
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: connectorvet/mcp-check@v2
+        with:
+          url: https://your-app.com/mcp
+          fail-on: fail      # fail when an agent can't connect; warn is stricter, never only reports

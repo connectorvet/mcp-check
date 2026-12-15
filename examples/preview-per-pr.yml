@@ -1,0 +1,14 @@
+# Check each pull request's preview deploy (Vercel, Netlify, Cloudflare and most hosts send deployment_status)
+# and comment the result on the pull request.
+name: MCP check (preview)
+on: deployment_status
+permissions:
+  pull-requests: write
+jobs:
+  check:
+    if: github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: connectorvet/mcp-check@v2
+        with:
+          url: ${{ github.event.deployment_status.environment_url }}/mcp
