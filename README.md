@@ -192,7 +192,7 @@ connectorvet is also an MCP server, so your coding agent can run the check itsel
 
 ## What each check means
 
-Every step and rule in the report has its own page, with what it tests, which agents need it and how to fix it:
+The checks in the report each have a page, with what they test, which agents need them and how to fix them:
 
 - [All checks, one page each](https://connectorvet.ai/checks)
 - [MCP server rules for every agent, in one table](https://connectorvet.ai/guides/mcp-server-rules-every-agent)
