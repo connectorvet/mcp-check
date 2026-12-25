@@ -185,7 +185,15 @@ the Agency plan 25 servers every minute.
 
 ## Use connectorvet from your agent
 
-connectorvet is also an MCP server, so your coding agent can run the check itself:
+connectorvet is also an MCP server, so your coding agent can run the check itself.
+
+As a plugin, with a skill that checks the deployed server, fixes what fails in your code and rechecks after the deploy:
+
+- Claude Code: `/plugin install connectorvet --marketplace connectorvet/mcp-check`
+  (before Claude Code 2.1.275: `/plugin marketplace add connectorvet/mcp-check`, then `/plugin install connectorvet@connectorvet`)
+- Codex: `codex plugin marketplace add connectorvet/mcp-check`, then install connectorvet from the plugin list
+
+Or the MCP server alone:
 
 - Claude Code: `claude mcp add --transport http connectorvet https://connectorvet.ai/mcp`
 - Codex: `codex mcp add connectorvet --url https://connectorvet.ai/mcp`

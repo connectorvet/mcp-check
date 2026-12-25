@@ -1,0 +1,16 @@
+{
+  "name": "connectorvet",
+  "displayName": "connectorvet",
+  "version": "1.0.0",
+  "description": "Checks a remote MCP server the way Claude, ChatGPT, GitHub Copilot and Gemini connect, with a fix for each failing step, then rechecks after you deploy.",
+  "author": { "name": "connectorvet", "url": "https://connectorvet.ai" },
+  "homepage": "https://connectorvet.ai/mcp",
+  "repository": "https://github.com/connectorvet/mcp-check",
+  "license": "MIT",
+  "keywords": ["mcp", "mcp-server", "oauth", "connector", "testing", "monitoring"],
+  "icon": "./logo.png",
+  "documentationUrl": "https://connectorvet.ai/mcp",
+  "supportUrl": "https://connectorvet.ai/support",
+  "privacyPolicyUrl": "https://connectorvet.ai/privacy",
+  "termsOfServiceUrl": "https://connectorvet.ai/terms"
+}
