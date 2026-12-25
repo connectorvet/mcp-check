@@ -187,6 +187,7 @@ connectorvet is also an MCP server, so your coding agent can run the check itsel
 
 - Claude Code: `claude mcp add --transport http connectorvet https://connectorvet.ai/mcp`
 - Codex: `codex mcp add connectorvet --url https://connectorvet.ai/mcp`
+- Cline and other agents that install from a repo: see [llms-install.md](llms-install.md)
 - Gemini CLI: `gemini extensions install https://github.com/connectorvet/mcp-check`
 - VS Code: add `https://connectorvet.ai/mcp` as an HTTP MCP server
 
