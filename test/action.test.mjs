@@ -133,3 +133,11 @@ test("no file in this public repo names an account workers.dev address (example.
   walk(root);
   assert.deepEqual(bad, [], "use a connectorvet.ai hostname instead");
 });
+
+test("pull request comment: tagged report link and the between-deploys line, no Builder pitch", async () => {
+  const { posted } = await run(geminiBroken, { comment: "always", "pr-number": "7" }, prEnv);
+  assert.equal(posted.length, 1);
+  assert.match(posted[0].body, /\[Full report\]\(https:\/\/connectorvet\.ai\/r\/abc123\?ref=gh-action\)/);
+  assert.match(posted[0].body, /To hear when the server breaks between deploys, the \[report\]\(https:\/\/connectorvet\.ai\/r\/abc123\?ref=gh-action\) offers a free email alert or the Solo plan, \$9\/month\./);
+  assert.doesNotMatch(posted[0].body, /Builder pass/);
+});
