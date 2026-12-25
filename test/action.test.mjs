@@ -102,3 +102,26 @@ test("CONNECTORVET_TEST marks the check request as test traffic; unset, it doesn
   const b = await run(healthy);
   assert.equal(b.seen[0]["x-connectorvet-test"], undefined);
 });
+
+test("every agent broken: the headline says no agent can connect, not only Claude", async () => {
+  const all = { ...healthy, verdict: "broken", steps: [step("fail")], clients: healthy.clients.map(c => ({ ...c, verdict: "broken" })) };
+  const { code, summary } = await run(all);
+  assert.equal(code, 1);
+  assert.match(summary, /No agent can connect/);
+  assert.doesNotMatch(summary, /Claude can't connect/);
+});
+
+test("an ungraded result doesn't repeat the grade sentence", async () => {
+  const r = { ...healthy, verdict: "broken", steps: [step("fail")], clients: healthy.clients.map(c => ({ ...c, verdict: "broken" })), readiness: { state: "signin", text: "Agent-readiness grade: needs sign-in. This server lists its tools only after sign-in." } };
+  const { summary } = await run(r);
+  assert.match(summary, /\*\*Agent-readiness grade:\*\* sign-in needed\. This server lists its tools only after sign-in\./);
+  assert.equal((summary.match(/Agent-readiness grade/g) || []).length, 1);
+});
+
+test("no file in this public repo names a personal workers.dev address", () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const bad = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === ".git" || e.name === "node_modules") continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.workers\.dev\b/i.test(fs.readFileSync(f, "utf8"))) bad.push(path.relative(root, f)); } };
+  walk(root);
+  assert.deepEqual(bad, [], "use a connectorvet.ai hostname instead");
+});

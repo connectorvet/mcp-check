@@ -95,12 +95,14 @@ const gradeOf = r => {
   if (rd.state === "graded" && /^[A-F]$/.test(String(rd.grade))) return String(rd.grade);
   return { signin: "sign-in needed", pending: "pending" }[rd.state] || "none";
 };
+// rd.text on an ungraded result can open with its own "Agent-readiness grade: needs sign-in." sentence: drop it, the line already says the grade.
+const gradeNote = t => String(t || "").replace(/^Agent-readiness grade:?[^.]*\.\s*/i, "");
 // Lines for the summary and the comment: the grade, up to 5 fixes, and how the grade works. Empty when there is no grade.
 function readinessLines(r) {
   const rd = r.readiness, g = gradeOf(r);
   if (g === "none") return [];
   const method = rd.method && /^https:\/\//.test(rd.method) ? rd.method : METHOD_URL;
-  if (!/^[A-F]$/.test(g)) return [`**Agent-readiness grade:** ${g}${rd.text ? `. ${esc(rd.text)}` : ""} ([how it works](${encodeURI(method)}))`, ""];
+  if (!/^[A-F]$/.test(g)) { const t = gradeNote(rd.text); return [`**Agent-readiness grade:** ${g}${t ? `. ${esc(t)}` : ""} ([how it works](${encodeURI(method)}))`, ""]; }
   const fixes = Array.isArray(rd.fixes) ? rd.fixes : [];
   const more = fixes.length - Math.min(5, fixes.length) + (Number(rd.more) || 0);
   // rd.text repeats the grade ("Agent-readiness grade B (87/100).") on graded results: don't print it twice.
@@ -205,6 +207,8 @@ async function prComment(r, report, verdictText, badge) {
   if (leadClient) { verdictText = leadClient.text || `${leadClient.name} can't connect`; r.head = leadClient.verdict === "broken" ? "broken" : "needs attention"; }
   // Every gated agent healthy: say so for all of them, not only Claude.
   if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "healthy")) verdictText = "Ready for every major agent";
+  // Every gated agent broken: say so, not just "Claude can't connect".
+  if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "broken")) verdictText = "No agent can connect";
   // AI-led: once the API has graded the tools, the headline leads with what the grade means ("Agent-ready, grade A").
   const hl = r.headline && typeof r.headline.title === "string" && /^[A-F]$/.test(r.headline.grade || "") ? r.headline : null;
   // Only when nothing needs fixing: warnings or agents that can't connect keep their own words, with the grade after them.
@@ -226,7 +230,7 @@ async function prComment(r, report, verdictText, badge) {
   if (graded) {
     say(`Agent-readiness grade: ${grade}${rd.score != null && rd.score !== "" ? ` (${Number(rd.score)}/100)` : ""}${rd.text ? `. ${rd.text}` : ""}`);
     for (const f of (Array.isArray(rd.fixes) ? rd.fixes : []).slice(0, 5)) say(`  ${f.tool}: ${f.line}`);
-  } else if (grade !== "none") say(`Agent-readiness grade: ${grade}${rd.text ? `. ${rd.text}` : ""}`);
+  } else if (grade !== "none") { const t = gradeNote(rd.text); say(`Agent-readiness grade: ${grade}${t ? `. ${t}` : ""}`); }
   const gradeFail = !!(failUnder && graded && grade > failUnder);
   if (failUnder && !graded) {
     const why = { "sign-in needed": "the server lists its tools only after sign-in, which the free check can't do", pending: "grading didn't finish in time" }[grade] || "the check returned no grade";

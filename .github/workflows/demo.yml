@@ -1,0 +1,34 @@
+name: Demo
+# What a customer's workflow looks like, on two connectorvet test servers with known behaviour.
+# One works in every agent; one needs an API key and publishes no OAuth sign-in, so no agent can
+# sign in and the job fails with the fix. Uses this branch's Action (uses: ./); customers write
+# uses: connectorvet/mcp-check@v2.
+on:
+  pull_request:
+    paths: [.github/workflows/demo.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write
+env:
+  # Marks these as our own test checks, so connectorvet doesn't count them as real ones.
+  CONNECTORVET_TEST: "1"
+jobs:
+  healthy:
+    name: Healthy server (passes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+        with:
+          url: https://fixtures.connectorvet.ai/open/mcp
+          comment: always
+  broken:
+    name: API-key server (fails with the fix)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+        with:
+          url: https://fixtures.connectorvet.ai/key/mcp
+          comment: always
