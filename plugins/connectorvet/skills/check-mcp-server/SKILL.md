@@ -21,7 +21,7 @@ Call `check_connector` with `{"url": "<the URL>"}`.
 Read the answer in this order:
 
 1. `assistants`: how many of the four agents can connect, and which can't (`can`, `cant`). This answers "does it work".
-2. `clients`: one entry per agent with its verdict and notes. Each failing note has a `fix`.
+2. `clients`: one entry per agent with its verdict and notes; a failing note usually carries a `fix`.
 3. `steps`: the checks in the order an agent makes them. An earlier failure blocks later steps, so fix from the top.
 4. `fix_prompt` (also at the end of the text): a brief written for a coding agent, with where to look in the code, the spec links, and a `curl` command that confirms each fix.
 
@@ -39,15 +39,15 @@ Work from `fix_prompt`:
 
 Once the fix is deployed, run each "Confirm the fix" command from the brief, then call `check_connector` again with the same URL.
 
-- A repeat of the same URL within a minute returns the earlier result, marked `cached`. Wait a minute for a fresh check.
-- Only one URL per host is checked fresh each minute, so check one server at a time.
+- A repeat of the same URL within a minute returns the earlier result, marked `cached`, with `retry_after`: the seconds until a fresh check is possible.
+- One URL per host is checked fresh each minute, and 20 checks an hour without signing in to connectorvet. A refusal has `code: "rate_limited"` and `retry_after` in seconds: wait that long, then call again. Check one server at a time.
 
 Stop when every agent connects, or when what's left can only be changed outside the codebase; then say exactly what the person has to do and where.
 
 ## 5. Keep it working (optional)
 
-Servers break between deploys: an expired certificate, a changed CDN rule, a renamed tool. Offer once, don't push: `watch_server` with the URL and the person's email sends one free email the day it stops working in an agent, and one when it works again. The person confirms by email first.
+Servers break between deploys: an expired certificate, a changed CDN rule, a renamed tool. If the connectorvet server lists a `watch_server` tool, offer it once, don't push: with the URL and the person's email it sends one free email the day the server stops working in an agent, and one when it works again. The person confirms by email first.
 
 ## Other tools
 
-Signing in to connectorvet (the server asks when a tool needs it) adds the person's passes: `list_passes`, `get_pass_report`, tool-call tests and alert settings. For questions about connectorvet itself, use `ask_support`.
+Some connectorvet tools need the person to sign in; the server asks when one does. For questions about connectorvet itself, use `ask_support`.
