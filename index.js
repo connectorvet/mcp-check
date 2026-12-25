@@ -89,6 +89,10 @@ const badgeMarkdown = (api, url) => {
 const allHealthy = r => r.verdict === "healthy" && (Array.isArray(r.clients) ? r.clients : []).every(c => c.verdict === "healthy");
 const badgeLines = (r, badge) => badge && allHealthy(r) ? ["Add this badge to your README:", "", fence(badge) + "md", badge, fence(badge), ""] : [];
 const METHOD_URL = "https://connectorvet.ai/guides/readiness-grade";
+// Links a person opens from a run carry ref=gh-action, so connectorvet's visit counts can tell them apart.
+const tagged = u => u + (u.includes("?") ? "&" : "?") + "ref=gh-action";
+// This runs at deploy time only. One plain line on how to hear about a break between deploys (the report page offers both).
+const BETWEEN = report => `This check runs when your workflow runs. To hear when the server breaks between deploys, the [report](${encodeURI(tagged(report))}) offers a free email alert or the Solo plan, $9/month.`;
 const gradeOf = r => {
   const rd = r.readiness;
   if (!rd || typeof rd !== "object") return "none";
@@ -131,9 +135,9 @@ function commentBody(r, report, verdictText, marker, badge) {
   }
   lines.push(...badgeLines(r, badge));
   const sha = (process.env.GITHUB_SHA || "").slice(0, 7);
-  lines.push((report && /^https:\/\//.test(report) ? `[Full report](${encodeURI(report)}) · ` : "") +
-    `Checked${sha ? ` at ${sha}` : ""} the way AI agents connect, by [connectorvet](https://connectorvet.ai). ` +
-    "Watch it between deploys with the [Builder pass](https://connectorvet.ai/#pricing).");
+  const okReport = report && /^https:\/\//.test(report);
+  lines.push((okReport ? `[Full report](${encodeURI(tagged(report))}) · ` : "") +
+    `Checked${sha ? ` at ${sha}` : ""} the way AI agents connect, by [connectorvet](https://connectorvet.ai).` + (okReport ? " " + BETWEEN(report) : ""));
   return lines.join("\n");
 }
 
@@ -244,7 +248,8 @@ async function prComment(r, report, verdictText, badge) {
     ...readinessLines(r),
     "| | Step | Result | Fix |", "|---|---|---|---|",
     ...r.steps.map(s => `| ${ICON[s.status] || ""} | ${esc(s.name)} | ${esc(s.detail)}${s.ms != null ? ` (${s.ms} ms)` : ""} | ${s.status === "pass" ? "" : esc(s.fix)} |`),
-    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(report)}) · ` : "") + "Checked the way AI agents connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
+    "", (report && /^https:\/\//.test(report) ? `[Shareable report](${encodeURI(tagged(report))}) · ` : "") + "Checked the way AI agents connect, by [connectorvet](https://connectorvet.ai)." + (r.cached ? " Cached result from the last minute." : ""),
+    ...(report && /^https:\/\//.test(report) ? ["", BETWEEN(report)] : []),
     ...(r.fix_prompt ? ["", "<details><summary>Fix brief for a coding agent</summary>", "", fence(r.fix_prompt) + "text", r.fix_prompt, fence(r.fix_prompt), "</details>"] : []),
     ...(allHealthy(r) ? ["", ...badgeLines(r, badge)] : []),
   ].join("\n"));

@@ -60,6 +60,14 @@ test("healthy: badge-markdown output, report-url, and the badge offer in the sum
   assert.match(summary, /by \[connectorvet\]\(https:\/\/connectorvet\.ai\)/);
 });
 
+test("the summary links the report with ref=gh-action and says how to hear about a break between deploys", async () => {
+  const { summary, outputs } = await run(geminiBroken);
+  assert.equal(outputs["report-url"], "https://connectorvet.ai/r/abc123", "the output stays the plain report URL");
+  assert.match(summary, /\[Shareable report\]\(https:\/\/connectorvet\.ai\/r\/abc123\?ref=gh-action\)/);
+  assert.match(summary, /This check runs when your workflow runs\. To hear when the server breaks between deploys, the \[report\]\(https:\/\/connectorvet\.ai\/r\/abc123\?ref=gh-action\) offers a free email alert or the Solo plan, \$9\/month\./);
+  assert.doesNotMatch(summary, /Builder pass|—/);
+});
+
 test("one agent can't connect: no badge offer, output still set, job fails", async () => {
   const { code, outputs, summary } = await run(geminiBroken);
   assert.equal(code, 1);
