@@ -118,10 +118,10 @@ test("an ungraded result doesn't repeat the grade sentence", async () => {
   assert.equal((summary.match(/Agent-readiness grade/g) || []).length, 1);
 });
 
-test("no file in this public repo names a personal workers.dev address", () => {
+test("no file in this public repo names an account workers.dev address (example.workers.dev placeholders are fine)", () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
   const bad = [];
-  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === ".git" || e.name === "node_modules") continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.workers\.dev\b/i.test(fs.readFileSync(f, "utf8"))) bad.push(path.relative(root, f)); } };
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === ".git" || e.name === "node_modules") continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/[a-z0-9-]+\.(?!example\.)[a-z0-9-]+\.workers\.dev\b/i.test(fs.readFileSync(f, "utf8"))) bad.push(path.relative(root, f)); } };
   walk(root);
   assert.deepEqual(bad, [], "use a connectorvet.ai hostname instead");
 });

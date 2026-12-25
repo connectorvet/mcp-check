@@ -207,8 +207,8 @@ async function prComment(r, report, verdictText, badge) {
   if (leadClient) { verdictText = leadClient.text || `${leadClient.name} can't connect`; r.head = leadClient.verdict === "broken" ? "broken" : "needs attention"; }
   // Every gated agent healthy: say so for all of them, not only Claude.
   if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "healthy")) verdictText = "Ready for every major agent";
-  // Every gated agent broken: say so, not just "Claude can't connect".
-  if (!leadClient && gate.length > 1 && cl.length && gate.every(id => verdictOf(id) === "broken")) verdictText = "No agent can connect";
+  // All four agents gated and broken: say so, not just "Claude can't connect".
+  if (!leadClient && gate.length === 4 && cl.length && gate.every(id => verdictOf(id) === "broken")) verdictText = "No agent can connect";
   // AI-led: once the API has graded the tools, the headline leads with what the grade means ("Agent-ready, grade A").
   const hl = r.headline && typeof r.headline.title === "string" && /^[A-F]$/.test(r.headline.grade || "") ? r.headline : null;
   // Only when nothing needs fixing: warnings or agents that can't connect keep their own words, with the grade after them.
