@@ -177,9 +177,11 @@ curl --fail "https://mcp.connectorvet.ai/api/check?url=https://your-app.com/mcp&
 
 ## Watch it between deploys
 
-The [Builder pass](https://connectorvet.ai/#pricing) runs a quick check every 5 minutes and the full check for every
-agent hourly, with sign-in tests, tool-call tests, alerts and a status page, for up to 3 servers. The Agency plan
-covers 25 servers with a quick check every minute.
+The Action checks at deploy time. A CDN rule, an expired certificate or an identity provider's change can break a
+server between deploys. Every run's report offers a free email alert the day it breaks. The
+[Solo plan](https://connectorvet.ai/#pricing) ($9/month) runs a quick check every 15 minutes and the full check for
+every agent hourly, with sign-in tests and alerts, for one server; the Builder pass covers 3 servers every 5 minutes and
+the Agency plan 25 servers every minute.
 
 ## Use connectorvet from your agent
 
