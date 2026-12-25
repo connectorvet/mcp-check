@@ -1,0 +1,13 @@
+{
+  "name": "connectorvet",
+  "description": "connectorvet for coding agents: check that a remote MCP server connects in Claude, ChatGPT, GitHub Copilot and Gemini, and fix what doesn't.",
+  "owner": { "name": "connectorvet", "url": "https://connectorvet.ai" },
+  "plugins": [
+    {
+      "name": "connectorvet",
+      "source": "./plugins/connectorvet",
+      "description": "Checks a remote MCP server the way Claude, ChatGPT, GitHub Copilot and Gemini connect, then fixes it in your codebase.",
+      "category": "development"
+    }
+  ]
+}

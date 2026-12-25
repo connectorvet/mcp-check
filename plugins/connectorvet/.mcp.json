@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "connectorvet": {
+      "type": "http",
+      "url": "https://connectorvet.ai/mcp"
+    }
+  }
+}
