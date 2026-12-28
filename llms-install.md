@@ -35,4 +35,4 @@ The answer says whether Claude, ChatGPT, GitHub Copilot and Gemini can connect t
 
 ## Limits
 
-About six fresh checks a minute per IP. A repeat check of the same URL within a minute returns the cached result.
+12 checks a minute per network. A repeat check of the same URL within a minute returns the cached result.

@@ -2,9 +2,74 @@
 
 [![Self-test](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml/badge.svg)](https://github.com/connectorvet/mcp-check/actions/workflows/test.yml) [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-connectorvet%20MCP%20check-black?logo=github)](https://github.com/marketplace/actions/connectorvet-mcp-check) [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-ai.connectorvet%2Fcheck-black)](https://registry.modelcontextprotocol.io/v0/servers?search=ai.connectorvet)
 
+connectorvet checks whether a remote MCP server works in Claude, ChatGPT, GitHub Copilot and Gemini, and says how to fix what doesn't. Use it two ways, both free, with no API key and no sign-up:
+
+- **[MCP server](#mcp-server)**: your agent runs the check when you ask, at `https://mcp.connectorvet.ai/mcp`.
+- **[GitHub Action](#github-action)**: the build fails when your MCP server would break in an agent, with the report and a fix prompt on the pull request.
+
+## MCP server
+
+`ai.connectorvet/check` in the [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=ai.connectorvet). It is a remote server (streamable HTTP): nothing to install or run, and no sign-in. connectorvet hosts it;
+this repo holds its docs, the agent plugins and the GitHub Action.
+
+### What it does
+
+It has one tool, `check_connector`. Give it the URL of any remote MCP server and it connects the way each agent does:
+
+- **Reach**: the address, and CDN or firewall rules that block agent traffic.
+- **Sign-in**: OAuth metadata, PKCE, and client registration with each agent's callback URLs.
+- **Tools**: for servers without sign-in, the tool list and what agent directories look for.
+
+You get a verdict for each agent, a fix for every failing step, a brief your coding agent can work from, and a link to the full report.
+
+### Set it up
+
+[Install in VS Code](https://vscode.dev/redirect/mcp/install?name=connectorvet&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.connectorvet.ai%2Fmcp%22%7D), or add it to `.vscode/mcp.json` for GitHub Copilot:
+
+```json
+{
+  "servers": {
+    "connectorvet": {
+      "type": "http",
+      "url": "https://mcp.connectorvet.ai/mcp"
+    }
+  }
+}
+```
+
+- Claude Code: `claude mcp add --transport http connectorvet https://mcp.connectorvet.ai/mcp`
+- Codex: `codex mcp add connectorvet --url https://mcp.connectorvet.ai/mcp`
+- Gemini CLI: `gemini mcp add --transport http connectorvet https://mcp.connectorvet.ai/mcp`
+- Any other agent: add `https://mcp.connectorvet.ai/mcp` as a remote (HTTP) MCP server, with no authentication
+
+### Use it
+
+Ask your agent, in Agent mode in VS Code:
+
+- "Check whether https://your-app.com/mcp works in every agent."
+- "Why can't ChatGPT sign in to https://your-app.com/mcp? Fix it in this repo."
+- "Is https://your-app.com/mcp ready to submit to an agent directory?"
+
+The tool takes one argument:
+
+| Argument | |
+|---|---|
+| `url` (required) | Full https URL of the MCP endpoint, for example `https://your-app.com/mcp`. It must be reachable from the internet, so `localhost` can't be checked |
+
+### What it does to the server it checks
+
+The check never signs in and never calls the server's tools. If the server offers dynamic client registration, each fresh
+check registers one or more OAuth clients on it, as agents do when they first connect: usually one or two, up to four when
+the server refuses a shared registration. Their names start with "connectorvet check". A repeat check of the same URL
+within a minute returns the earlier result. See [Limits and privacy](#limits-and-privacy).
+
+Questions: support@connectorvet.ai
+
+## GitHub Action
+
 Fail the build when your remote MCP server would break in an AI agent, and get the report and a fix prompt right on the pull request.
 
-## Quick start
+### Quick start
 
 Save this as `.github/workflows/mcp-check.yml`, set `url`, and push. That's it: no API key, no sign-up.
 
@@ -165,7 +230,7 @@ the job too. `@v1` keeps working and does not change.
 
 ## Limits and privacy
 
-The free check allows one check per server URL a minute (a repeat gets that result) and 12 checks a minute per runner.
+The free check allows one check per server URL a minute (a repeat gets that result) and 12 checks a minute per network.
 If the API is busy or rate limits the runner, the action waits as long as it asks. The check only talks to the public
 endpoints an agent would reach; it never signs in. Reports are kept for 90 days. Anyone with a report link can open it, so a comment on a public repo shows it to everyone.
 
@@ -183,23 +248,18 @@ server between deploys. Every run's report offers a free email alert the day it 
 every agent hourly, with sign-in tests and alerts, for one server; the Builder pass covers 3 servers every 5 minutes and
 the Agency plan 25 servers every minute.
 
-## Use connectorvet from your agent
+## Plugins for coding agents
 
-connectorvet is also an MCP server, so your coding agent can run the check itself.
-
-As a plugin, with a skill that checks the deployed server, fixes what fails in your code and rechecks after the deploy:
+Install connectorvet as a plugin, with a skill that checks the deployed server, fixes what fails in your code and rechecks after the deploy:
 
 - Claude Code: `/plugin install connectorvet --marketplace connectorvet/mcp-check`
   (before Claude Code 2.1.275: `/plugin marketplace add connectorvet/mcp-check`, then `/plugin install connectorvet@connectorvet`)
 - Codex: `codex plugin marketplace add connectorvet/mcp-check`, then install connectorvet from the plugin list
+- Gemini CLI, as an extension: `gemini extensions install https://github.com/connectorvet/mcp-check`
 
-Or the MCP server alone:
-
-- Claude Code: `claude mcp add --transport http connectorvet https://connectorvet.ai/mcp`
-- Codex: `codex mcp add connectorvet --url https://connectorvet.ai/mcp`
-- Cline and other agents that install from a repo: see [llms-install.md](llms-install.md)
-- Gemini CLI: `gemini extensions install https://github.com/connectorvet/mcp-check`
-- VS Code: add `https://connectorvet.ai/mcp` as an HTTP MCP server
+These add `https://connectorvet.ai/mcp`, which runs the same check and, after you sign in, also shows your connectorvet
+passes, reports and tests. For the check alone, with no sign-in, use the [MCP server](#mcp-server) above. Cline and other
+agents that install from a repo: see [llms-install.md](llms-install.md).
 
 ## What each check means
 

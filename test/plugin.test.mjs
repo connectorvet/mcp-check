@@ -57,3 +57,21 @@ test("skill frontmatter: name matches its folder, description says when to use i
     assert.doesNotMatch(md.replace(/`assistants`/g, ""), /assistants?\b|\u2014|workers\.dev/i);
   }
 });
+
+// GitHub's MCP registry shows this README for ai.connectorvet/check, so it has to describe the server, not only the Action.
+test("README explains the MCP server before the Action: what it does, how to set it up, how to use it", () => {
+  const md = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+  const start = md.indexOf("\n## MCP server\n"), end = md.indexOf("\n## GitHub Action\n");
+  assert.ok(start > 0 && end > start, "MCP server section comes first");
+  const s = md.slice(start, end);
+  for (const h of ["What it does", "Set it up", "Use it"]) assert.ok(s.includes(`\n### ${h}\n`), h);
+  assert.ok(s.includes("ai.connectorvet/check") && s.includes("`check_connector`"));
+  const cfg = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(s)[1]);
+  assert.deepEqual(cfg, { servers: { connectorvet: { type: "http", url: "https://mcp.connectorvet.ai/mcp" } } });
+  const link = new URL(/\((https:\/\/vscode\.dev\/redirect\/mcp\/install[^)]*)\)/.exec(s)[1]);
+  assert.equal(link.searchParams.get("name"), "connectorvet");
+  assert.deepEqual(JSON.parse(link.searchParams.get("config")), cfg.servers.connectorvet);
+  const heads = new Set([...md.matchAll(/^#{2,3} (.+)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-")));
+  for (const m of md.matchAll(/\]\(#([^)]+)\)/g)) assert.ok(heads.has(m[1]), `#${m[1]}`);
+  assert.doesNotMatch(md, /\u2014/);
+});
